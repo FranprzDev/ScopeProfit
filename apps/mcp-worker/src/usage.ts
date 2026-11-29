@@ -50,6 +50,7 @@ export function recordUsage(
   request: Request,
   details: UsageDetails,
 ): void {
+  if (!details.apiKeyId) return;
   const day = new Date().toISOString().slice(0, 10);
   const originClass = classify(request, details);
   const keyHash = hmac(
