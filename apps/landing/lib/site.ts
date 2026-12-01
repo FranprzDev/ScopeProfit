@@ -6,6 +6,8 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://scopeprofit
 export enum SitePath {
   Home = '/',
   Docs = '/docs',
+  Alternativas = '/alternativas',
+  Faq = '/faq',
 }
 
 type ChangeFrequency = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>;
@@ -30,6 +32,18 @@ export const SITE_PAGES: Record<SitePath, SitePage> = {
     lastModified: '2026-11-11',
     changeFrequency: 'monthly',
     priority: 0.8,
+  },
+  [SitePath.Alternativas]: {
+    path: SitePath.Alternativas,
+    lastModified: '2026-12-01',
+    changeFrequency: 'monthly',
+    priority: 0.6,
+  },
+  [SitePath.Faq]: {
+    path: SitePath.Faq,
+    lastModified: '2026-12-01',
+    changeFrequency: 'monthly',
+    priority: 0.6,
   },
 };
 
