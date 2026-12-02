@@ -61,7 +61,7 @@ ScopeProfit is used **through an MCP client**, not a web UI. You talk to it from
 
 **Install it yourself (self-hosted, ~5 minutes, nothing to request):** clone the repo, `pnpm install`, point `.env` at any PostgreSQL, run the migrations and create your own API key with `mcp:keys create` — then connect over stdio (`mcp:stdio`) or local HTTP. Any agent that can run shell commands can do the whole setup from the guide at [scopeprofit.vercel.app/docs](https://scopeprofit.vercel.app/docs). ScopeProfit is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.FranprzDev/scopeprofit`.
 
-1. Get an API key from the installation operator: `pnpm --filter @scopeprofit/api run mcp:keys create --email you@example.com --label <client>`.
+1. **No key needed on the public instance:** connect to `https://scopeprofit-mcp.franutn23.workers.dev/api/mcp` and call the tools. Each session gets a throwaway workspace (up to 5 projects, deleted after 24 hours). To keep projects and exports, use an API key; on your own installation create one with `pnpm --filter @scopeprofit/api run mcp:keys create --email you@example.com --label local`.
 2. Connect your host — per-client recipes (ChatGPT OAuth, Claude connector, Claude Code header, local stdio for Claude Desktop/Cursor) are in [docs/mcp.md](docs/mcp.md).
 3. Typical flow: `create_project` → `add_client_input` → answer `list_pending_questions` → draft with `update_scope_section` → `approve_scope` → `export_document` → `save_quote` → `export_quote` → `decide_quote`. Eight-call quickstart and the full error-code table: [docs/mcp.md](docs/mcp.md#quickstart-a-full-project-in-eight-calls).
 

@@ -74,15 +74,37 @@ after(async () => {
 });
 
 test(
-  'the MCP endpoint rejects anonymous calls and points clients at OAuth metadata',
+  'the MCP endpoint serves anonymous sessions, rejects bad credentials and publishes OAuth metadata',
   dbOnly,
   async () => {
+    const headers = {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    };
+    const anonymous = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    assert.equal(anonymous.status, 200);
+    const initialize = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'anon-test', version: '1' },
+        },
+      }),
+    });
+    assert.match(initialize.headers.get('mcp-session-id') ?? '', /^[a-f0-9]{32}$/);
     const response = await fetch(`${baseUrl}/api/mcp`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-      },
+      headers: { ...headers, authorization: 'Bearer sp_live_not_a_real_key' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     assert.equal(response.status, 401);
@@ -99,7 +121,7 @@ test(
     ).json();
     assert.equal(metadata.registration_endpoint, `${baseUrl}/register`);
     assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
-    assert.equal((await fetch(`${baseUrl}/api/mcp`)).status, 401);
+    assert.equal((await fetch(`${baseUrl}/api/mcp`)).status, 405);
     const sse = await fetch(`${baseUrl}/api/mcp`, {
       headers: { authorization: `Bearer ${apiKey}` },
     });

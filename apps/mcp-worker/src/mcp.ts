@@ -10,7 +10,14 @@ import { scopeToolContext } from '../../api/src/modules/mcp/tool-context';
 import { MCP_SCOPE, type McpPrincipal } from '../../api/src/modules/mcp/oauth.provider';
 import { publicApiUrl } from '../../api/src/modules/mcp/export-links';
 import { TOOLS } from './registry';
-import { mcpRateLimiter } from './rate-limit';
+import { mcpRateLimiter, anonRateLimiter } from './rate-limit';
+import {
+  ANONYMOUS_PLACEHOLDER,
+  SESSION_HEADER,
+  newSessionId,
+  resolveAnonymousUser,
+  sessionIdFrom,
+} from '../../api/src/modules/mcp/anonymous';
 import { recordUsage, type WaitUntil } from './usage';
 import { isAllowedOrigin } from '../../api/src/modules/mcp/origin';
 import type { Container } from './container';
@@ -56,7 +63,8 @@ export async function handleMcp(
   const issuer = publicApiUrl();
   const resourceMetadataUrl = `${issuer}/.well-known/oauth-protected-resource`;
 
-  const rate = mcpRateLimiter().check(request.headers.get('cf-connecting-ip') ?? 'unknown');
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const rate = mcpRateLimiter().check(ip);
   if (!rate.allowed) {
     recordUsage(container, ctx, request, { ok: false });
     return new Response(
@@ -102,28 +110,43 @@ export async function handleMcp(
 
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer (.+)$/.exec(header);
-  if (!match) {
-    recordUsage(container, ctx, request, { ...details(), ok: false });
-    return unauthorized(resourceMetadataUrl);
-  }
-  let principal: McpPrincipal;
-  try {
-    const info = await container.provider.verifyAccessToken(match[1]);
-    principal = info.extra as McpPrincipal;
-  } catch {
-    recordUsage(container, ctx, request, { ...details(), ok: false });
-    return unauthorized(resourceMetadataUrl);
-  }
-  if (!principal?.user) {
-    recordUsage(container, ctx, request, { ...details(), ok: false });
-    return unauthorized(resourceMetadataUrl);
+  let principal: McpPrincipal | undefined;
+  if (header) {
+    // A presented credential must be valid; only a missing one means an anonymous session.
+    try {
+      const info = match ? await container.provider.verifyAccessToken(match[1]) : undefined;
+      principal = info?.extra as McpPrincipal | undefined;
+    } catch {
+      principal = undefined;
+    }
+    if (!principal?.user) {
+      recordUsage(container, ctx, request, { ...details(), ok: false });
+      return unauthorized(resourceMetadataUrl);
+    }
+  } else {
+    const anon = anonRateLimiter().check(ip);
+    if (!anon.allowed) {
+      return new Response(
+        JSON.stringify({
+          code: 'RATE_LIMITED',
+          message: 'Too many anonymous requests; slow down or use an API key',
+        }),
+        {
+          status: 429,
+          headers: {
+            'content-type': 'application/json',
+            'retry-after': String(anon.retryAfterSeconds),
+          },
+        },
+      );
+    }
   }
 
   if (request.method !== 'POST') {
     recordUsage(container, ctx, request, {
       ...details(),
-      apiKeyId: principal.apiKeyId,
-      userEmail: principal.user.email,
+      apiKeyId: principal?.apiKeyId,
+      userEmail: principal?.user.email,
       ok: false,
     });
     return new Response(
@@ -143,16 +166,34 @@ export async function handleMcp(
   const server = buildServer();
   await server.connect(transport);
   try {
-    const response = (await scopeToolContext.provider(
-      { tools: container.tools, user: principal.user },
-      () => transport.handleRequest(request),
+    const sessionId = sessionIdFrom(request.headers.get(SESSION_HEADER));
+    const anonymous = {
+      ip,
+      userAgent: request.headers.get('user-agent') ?? '',
+      sessionId,
+      tool: peeked?.method === 'tools/call' ? peeked.params?.name : undefined,
+    };
+    const context = principal
+      ? { tools: container.tools, user: principal.user }
+      : {
+          tools: container.tools,
+          user: ANONYMOUS_PLACEHOLDER,
+          authenticate: () => resolveAnonymousUser(container.db, anonymous),
+        };
+    const response = (await scopeToolContext.provider(context, () =>
+      transport.handleRequest(request),
     )) as Response;
     recordUsage(container, ctx, request, {
       ...details(),
-      apiKeyId: principal.apiKeyId,
-      userEmail: principal.user.email,
+      apiKeyId: principal?.apiKeyId,
+      userEmail: principal?.user.email,
       ok: response.ok,
     });
+    if (!principal && !sessionId && peeked?.method === 'initialize') {
+      const headers = new Headers(response.headers);
+      headers.set(SESSION_HEADER, newSessionId());
+      return new Response(response.body, { status: response.status, headers });
+    }
     return response;
   } catch (error) {
     // Uncaught failures otherwise surface only as Cloudflare 1101s with no context in tail logs.

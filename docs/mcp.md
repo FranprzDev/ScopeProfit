@@ -97,7 +97,9 @@ Domain failures return a tool result with `isError: true` and a stable code. Com
 
 ## Authentication
 
-Every request needs `Authorization: Bearer <token>`. Two token types are accepted:
+**Anonymous use (no key).** A request with no `Authorization` header is served as an anonymous session: the server gives it a throwaway workspace that holds up to 5 projects and is deleted, with its projects, 24 hours after first use. The workspace is tied to the `Mcp-Session-Id` header the server returns on `initialize` (clients that echo it keep their workspace; otherwise it falls back to IP + user agent). Anonymous traffic has a lower rate limit (`MCP_ANON_RATE_LIMIT_PER_MINUTE`, default 30 per minute per IP) and a cap on new sessions per IP and per hour. Exports of anonymous projects are signed links like any other and expire the same way. For persistent projects, use a token as below. A bearer token that is present but invalid is always rejected with 401; there is no silent fallback to anonymous.
+
+To keep projects, send `Authorization: Bearer <token>`. Two token types are accepted:
 
 - **API key** (`sp_live_…`) — for agents, SDKs, Claude Code, Claude connectors with request headers, the OpenAI Responses API, etc.
 - **OAuth 2.1 access token** (`sp_at_…`) — for hosts that only support OAuth (ChatGPT). The server is its own authorization server: dynamic client registration (`/register`), PKCE (`S256`) authorization code flow (`/authorize` → consent page → `/token`), refresh-token rotation and revocation (`/revoke`). Discovery: `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`. On the consent page the professional pastes an API key; the OAuth grant is bound to that key, so revoking the key cuts every connector that used it.

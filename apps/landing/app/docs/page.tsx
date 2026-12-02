@@ -198,6 +198,20 @@ export default function DocsPage() {
         </section>
 
         <section className={s.section}>
+          <h2>Probar sin instalar nada (sin key)</h2>
+          <p>
+            La instancia pública no pide API key. Conectá tu cliente MCP (Streamable HTTP) a{' '}
+            <code>https://scopeprofit-mcp.franutn23.workers.dev/api/mcp</code> y usá las tools: cada
+            sesión recibe un espacio temporal aislado (hasta 5 proyectos) que se borra solo a las 24
+            horas. Hay un límite por IP para evitar abuso. Para conservar proyectos y exports,
+            instalá tu propia instancia (abajo) y creá tu key.
+          </p>
+          <pre className={s.pre}>
+            <code>{`claude mcp add scopeprofit --transport http https://scopeprofit-mcp.franutn23.workers.dev/api/mcp`}</code>
+          </pre>
+        </section>
+
+        <section className={s.section}>
           <h2>Conectar tu agente</h2>
           <p>
             ScopeProfit se autoaloja: lo instalás vos (o tu agente) en tu máquina o tu servidor y
@@ -393,9 +407,9 @@ pnpm --filter @scopeprofit/api run build`}</code>
             </li>
             <li>
               Errores: cuerpo JSON <code>{'{ "error": { "code", "message" } }'}</code>. Códigos
-              frecuentes: <code>UNAUTHORIZED</code> (falta la key), <code>NOT_FOUND</code>,{' '}
-              <code>VERSION_CONFLICT</code>, <code>QUOTE_NOT_DRAFT</code>, <code>RATE_LIMITED</code>
-              . El mensaje siempre indica cómo seguir.
+              frecuentes: <code>INVALID_API_KEY</code> (key inválida o revocada),{' '}
+              <code>NOT_FOUND</code>, <code>VERSION_CONFLICT</code>, <code>QUOTE_NOT_DRAFT</code>,{' '}
+              <code>RATE_LIMITED</code>. El mensaje siempre indica cómo seguir.
             </li>
           </ul>
         </section>
