@@ -17,6 +17,13 @@ import { ScopeToolsService } from './scope-tools.service';
 import { xmcpAdapter } from './xmcp-adapter';
 import { scopeToolContext } from './tool-context';
 import { publicApiUrl } from './export-links';
+import {
+  ANONYMOUS_PLACEHOLDER,
+  SESSION_HEADER,
+  newSessionId,
+  resolveAnonymousUser,
+  sessionIdFrom,
+} from './anonymous';
 
 export const MCP_PATH = '/api/mcp';
 
@@ -124,11 +131,25 @@ export function mountMcp(app: INestApplication) {
       message: 'Too many requests; respect the RateLimit headers and retry after the window',
     },
   });
-  const auth = requireBearerAuth({
+  const bearer = requireBearerAuth({
     verifier: provider,
     resourceMetadataUrl,
     expectedResource: resource,
     requiredScopes: [MCP_SCOPE],
+  });
+  // No Authorization header means an anonymous session (throwaway workspace); a bad token still 401s.
+  const auth = (req: Request, res: Response, next: NextFunction) =>
+    req.headers.authorization ? bearer(req, res, next) : next();
+  const anonLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: Number(process.env.MCP_ANON_RATE_LIMIT_PER_MINUTE ?? 30),
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => !!req.headers.authorization,
+    message: {
+      code: 'RATE_LIMITED',
+      message: 'Too many anonymous requests; slow down or use an API key',
+    },
   });
   const xmcp = new xmcpAdapter.XmcpService();
 
@@ -141,14 +162,36 @@ export function mountMcp(app: INestApplication) {
   http.post(
     MCP_PATH,
     limiter,
+    anonLimiter,
     originCheck,
     auth,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const principal = req.auth?.extra as McpPrincipal | undefined;
         const user = principal?.user;
-        if (!user) return void res.status(401).json({ error: 'invalid_token' });
-        await scopeToolContext.provider({ tools, user }, () => xmcp.handleRequest(req, res));
+        if (user)
+          return void (await scopeToolContext.provider({ tools, user }, () =>
+            xmcp.handleRequest(req, res),
+          ));
+        if (req.headers.authorization) return void res.status(401).json({ error: 'invalid_token' });
+        const body = req.body as { method?: string; params?: { name?: string } } | undefined;
+        const sessionId = sessionIdFrom(req.header(SESSION_HEADER));
+        if (!sessionId && body?.method === 'initialize')
+          res.setHeader(SESSION_HEADER, newSessionId());
+        const request = {
+          ip: req.ip ?? 'unknown',
+          userAgent: req.header('user-agent') ?? '',
+          sessionId,
+          tool: body?.method === 'tools/call' ? body.params?.name : undefined,
+        };
+        await scopeToolContext.provider(
+          {
+            tools,
+            user: ANONYMOUS_PLACEHOLDER,
+            authenticate: () => resolveAnonymousUser(db, request),
+          },
+          () => xmcp.handleRequest(req, res),
+        );
       } catch (error) {
         next(error);
       }

@@ -16,7 +16,7 @@ import { ChangeRequestsService } from '../projects/change-requests.service';
 import { QuotesService } from '../pricing/quotes.service';
 import { briefWriteSchema, validateBrief, validateSources } from '../brief/brief.validation';
 import { markdown } from '../documents/render';
-import { fail } from '../../security';
+import { fail, isAnonymousUser } from '../../security';
 import { fetchImage } from './image-fetch';
 import { exportUrl, ExportFormat } from './export-links';
 
@@ -61,14 +61,15 @@ export class ScopeToolsService {
     const limit = Math.min(100, Math.max(1, input.limit ?? 20));
     const stable = input.order === 'created';
     const anchor = input.cursor
-      ? await this.db.project.findUnique({
-          where: { id: input.cursor },
+      ? await this.db.project.findFirst({
+          where: { id: input.cursor, ...(isAnonymousUser(user) ? { ownerId: user.id } : {}) },
           select: { id: true, createdAt: true },
         })
       : null;
     if (input.cursor && !anchor) fail('INVALID_CURSOR', 400, 'Project cursor does not exist');
     const items = await this.db.project.findMany({
       where: {
+        ...(isAnonymousUser(user) ? { ownerId: user.id } : {}),
         ...(input.status
           ? { status: input.status }
           : input.includeArchived

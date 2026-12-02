@@ -16,7 +16,7 @@ import type {
 } from '@scopeprofit/contracts';
 import { PrismaService } from '../../prisma.service';
 import { AuthService } from '../auth/auth.service';
-import { fail } from '../../security';
+import { fail, isAnonymousUser } from '../../security';
 import { validateBrief } from '../brief/brief.validation';
 import { buildQuoteProposal, renderQuoteProposal } from '../documents/render-quote';
 import { computeQuoteTotals, type QuoteLineInput, type QuoteTotals } from './pricing.calc';
@@ -124,7 +124,8 @@ export class QuotesService {
   private async authorize(user: User, projectId: string, preloaded?: { ownerId: string }) {
     if (user.role !== Role.professional) fail('FORBIDDEN', 403);
     const project = preloaded ?? (await this.auth.project(user, projectId, true));
-    if (user.role !== 'professional' && project.ownerId !== user.id) fail('FORBIDDEN', 403);
+    if ((user.role !== 'professional' || isAnonymousUser(user)) && project.ownerId !== user.id)
+      fail('FORBIDDEN', 403);
     return project;
   }
 

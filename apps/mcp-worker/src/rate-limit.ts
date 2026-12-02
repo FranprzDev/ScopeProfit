@@ -65,3 +65,11 @@ export function consentRateLimiter(): RateLimiter {
   if (!consentSingleton) consentSingleton = new RateLimiter(20, Date.now, 15 * 60_000);
   return consentSingleton;
 }
+
+let anonSingleton: RateLimiter | undefined;
+
+export function anonRateLimiter(): RateLimiter {
+  if (!anonSingleton)
+    anonSingleton = new RateLimiter(Number(process.env.MCP_ANON_RATE_LIMIT_PER_MINUTE ?? 30));
+  return anonSingleton;
+}

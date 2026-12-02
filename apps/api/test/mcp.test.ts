@@ -42,6 +42,14 @@ import {
 import { fetchImage, isPublicAddress } from '../src/modules/mcp/image-fetch';
 import { signConsent, verifyConsent } from '../src/modules/mcp/oauth-consent';
 import { isMcpRoute } from '../src/modules/mcp/mcp-http';
+import {
+  ANON_TTL_MS,
+  ANON_MAX_PROJECTS,
+  anonymousEmail,
+  purgeExpiredAnonymous,
+  resolveAnonymousUser,
+  sessionIdFrom,
+} from '../src/modules/mcp/anonymous';
 import { ScopeProfitOAuthProvider } from '../src/modules/mcp/oauth.provider';
 
 const skip = !process.env.DATABASE_URL;
@@ -1719,4 +1727,46 @@ test('decide_quote records the client decision once and marks drafts as sent', d
     decision: 'rejected',
   });
   assert.equal(rejected.status, 'rejected');
+});
+
+test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly, async () => {
+  const ip = `203.0.113.${runId % 250}`;
+  const a = await resolveAnonymousUser(db, { ip, userAgent: 'x', sessionId: 'a'.repeat(32) });
+  const b = await resolveAnonymousUser(db, { ip, userAgent: 'x', sessionId: 'b'.repeat(32) });
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.email, anonymousEmail(ip, 'a'.repeat(32)));
+  const again = await resolveAnonymousUser(db, { ip, userAgent: 'x', sessionId: 'a'.repeat(32) });
+  assert.equal(again.id, a.id);
+  await tools.createProject(a, { name: 'Anonymous project' });
+  assert.equal((await tools.listProjects(b, {})).projects.length, 0);
+  const ownerProject = await tools.createProject(owner, { name: 'Real client project' });
+  assert.ok(
+    !(await tools.listProjects(a, {})).projects.some((p) => p.projectId === ownerProject.projectId),
+  );
+  await assert.rejects(tools.getTldr(a, ownerProject.projectId), withCode('PROJECT_ACCESS_DENIED'));
+  await assert.rejects(
+    tools.getTldr(b, (await tools.listProjects(a, {})).projects[0].projectId),
+    withCode('PROJECT_ACCESS_DENIED'),
+  );
+  for (let i = 1; i < ANON_MAX_PROJECTS; i++) await tools.createProject(a, { name: `P${i}` });
+  await assert.rejects(
+    resolveAnonymousUser(db, {
+      ip,
+      userAgent: 'x',
+      sessionId: 'a'.repeat(32),
+      tool: 'create_project',
+    }),
+    withCode('ANONYMOUS_PROJECT_LIMIT'),
+  );
+  const later = Date.now() + ANON_TTL_MS + 60_000;
+  assert.ok((await purgeExpiredAnonymous(db, later)) >= 2);
+  assert.equal(await db.user.count({ where: { id: a.id } }), 0);
+  assert.equal(await db.project.count({ where: { ownerId: a.id } }), 0);
+  assert.equal(await db.user.count({ where: { id: owner.id } }), 1);
+});
+
+test('anonymous session ids are only accepted in the server-issued format', () => {
+  assert.equal(sessionIdFrom('a'.repeat(32)), 'a'.repeat(32));
+  assert.equal(sessionIdFrom('nope'), undefined);
+  assert.equal(sessionIdFrom(undefined), undefined);
 });

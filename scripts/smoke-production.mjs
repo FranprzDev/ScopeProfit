@@ -8,7 +8,7 @@
  *   1. Health endpoint (Nest API: /api/health, Cloudflare Worker: /health).
  *   2. OAuth 2.1 authorization-server discovery document.
  *   3. OAuth protected-resource metadata for the /api/mcp resource.
- *   4. An unauthenticated POST to /api/mcp is rejected (401).
+ *   4. An anonymous POST to /api/mcp is accepted; a malformed bearer key is rejected (401).
  *   5. With SCOPEPROFIT_API_KEY set: MCP initialize + tools/list (20 tools).
  *
  * Usage:
@@ -152,9 +152,18 @@ try {
       clientInfo: { name: 'scopeprofit-smoke', version: '1.0' },
     },
   });
-  check('unauthenticated /api/mcp is rejected', status === 401, `HTTP ${status}`);
+  check('anonymous /api/mcp initialize is accepted', status === 200, `HTTP ${status}`);
 } catch (error) {
-  check('unauthenticated /api/mcp is rejected', false, error.message);
+  check('anonymous /api/mcp initialize is accepted', false, error.message);
+}
+try {
+  const { status } = await postMcp(
+    { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+    { authorization: 'Bearer sp_live_not_a_real_key' },
+  );
+  check('invalid API key is rejected', status === 401, `HTTP ${status}`);
+} catch (error) {
+  check('invalid API key is rejected', false, error.message);
 }
 
 // 5. Authenticated MCP handshake and tool listing (only with a key).
