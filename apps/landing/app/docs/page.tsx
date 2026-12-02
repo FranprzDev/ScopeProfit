@@ -259,8 +259,10 @@ pnpm --filter @scopeprofit/api run build`}</code>
           </pre>
           <p>
             Devuelve una key <code>sp_live_…</code> (se muestra una sola vez). Autentica como{' '}
-            <code>Authorization: Bearer sp_live_…</code>. Los proyectos quedan aislados por cuenta:
-            cada key solo ve sus proyectos.
+            <code>Authorization: Bearer sp_live_…</code>. Ojo: todas las keys de una instalación
+            comparten la misma vista de proyectos (no hay aislamiento entre keys); solo las sesiones
+            anónimas están aisladas entre sí y de las keys. No cargues datos sensibles en una
+            instancia compartida.
           </p>
 
           <h3>3. Conectar el agente</h3>

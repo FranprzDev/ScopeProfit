@@ -28,7 +28,7 @@ You self-host it: an agent can clone the repo, run the install steps below, crea
 - stdio (Claude Code, Cursor, Claude Desktop): run \`pnpm --filter @scopeprofit/api run mcp:stdio\` in the repo with DATABASE_URL and SCOPEPROFIT_API_KEY in the environment
 - Local HTTP: \`pnpm run dev:api\` serves Streamable HTTP at http://localhost:3001/api/mcp with "Authorization: Bearer sp_live_..."
 - ChatGPT or Claude remote connectors need your instance on a public HTTPS URL; OAuth 2.1 (dynamic client registration + PKCE) is built in, see docs/self-host-chatgpt.md. A free Cloudflare Worker is enough to expose it: the author's own instance runs on scopeprofit-mcp.franutn23.workers.dev with a free-tier Neon Postgres (code in apps/mcp-worker)
-- Projects are isolated per account; the server is stateless (POST JSON, no SSE sessions)
+- Anonymous sessions are isolated from each other and from API keys; all API keys of one installation share the same project view (no per-key isolation); the server is stateless (POST JSON, no SSE sessions)
 
 ## Tools
 
