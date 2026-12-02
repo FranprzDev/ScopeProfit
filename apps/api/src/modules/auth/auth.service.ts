@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 import { Prisma, Project, User } from '@prisma/client';
 import { PrismaService } from '../../prisma.service';
-import { isAuthorizedProfessional, encrypt, fail } from '../../security';
+import { isAnonymousUser, isAuthorizedProfessional, encrypt, fail } from '../../security';
 
 /**
  * Professional identity and project access. Authentication is API-key based (MCP) or
@@ -47,7 +47,7 @@ export class AuthService {
           : {}),
     });
     if (!project) fail('PROJECT_NOT_FOUND', 404);
-    if (user.role !== 'professional' && project.ownerId !== user.id)
+    if ((user.role !== 'professional' || isAnonymousUser(user)) && project.ownerId !== user.id)
       fail('PROJECT_ACCESS_DENIED', 403);
     return project;
   }

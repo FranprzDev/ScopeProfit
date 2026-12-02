@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { User } from '@prisma/client';
-import { fail } from '../../security';
+import { fail, isAnonymousUser } from '../../security';
 import type { PrismaService } from '../../prisma.service';
 
 /**
@@ -29,7 +29,7 @@ export function sessionIdFrom(header: string | null | undefined): string | undef
 export const anonymousEmail = (ip: string, sessionId: string) =>
   `anon.${sha(ip).slice(0, 10)}.${sessionId}@${ANON_DOMAIN}`;
 
-export const isAnonymousEmail = (email?: string | null) => !!email?.endsWith(`@${ANON_DOMAIN}`);
+export { isAnonymousUser };
 
 /** Placeholder passed to the tool context; the real user is created lazily on first tool call. */
 export const ANONYMOUS_PLACEHOLDER = {

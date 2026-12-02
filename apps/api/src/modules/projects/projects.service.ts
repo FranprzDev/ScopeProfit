@@ -3,7 +3,7 @@ import { User, Prisma } from '@prisma/client';
 import { emptyBrief } from '@scopeprofit/contracts';
 import { PrismaService } from '../../prisma.service';
 import { AuthService } from '../auth/auth.service';
-import { fail } from '../../security';
+import { fail, isAnonymousUser } from '../../security';
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -35,7 +35,7 @@ export class ProjectsService {
   }
   async list(user: User, limit = 30, cursor?: string) {
     const items = await this.db.project.findMany({
-      where: user.role === 'professional' ? {} : { ownerId: user.id },
+      where: user.role === 'professional' && !isAnonymousUser(user) ? {} : { ownerId: user.id },
       orderBy: { id: 'asc' },
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

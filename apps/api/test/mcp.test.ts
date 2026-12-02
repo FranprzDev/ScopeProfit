@@ -1739,6 +1739,15 @@ test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly,
   assert.equal(again.id, a.id);
   await tools.createProject(a, { name: 'Anonymous project' });
   assert.equal((await tools.listProjects(b, {})).projects.length, 0);
+  const ownerProject = await tools.createProject(owner, { name: 'Real client project' });
+  assert.ok(
+    !(await tools.listProjects(a, {})).projects.some((p) => p.projectId === ownerProject.projectId),
+  );
+  await assert.rejects(tools.getTldr(a, ownerProject.projectId), withCode('PROJECT_ACCESS_DENIED'));
+  await assert.rejects(
+    tools.getTldr(b, (await tools.listProjects(a, {})).projects[0].projectId),
+    withCode('PROJECT_ACCESS_DENIED'),
+  );
   for (let i = 1; i < ANON_MAX_PROJECTS; i++) await tools.createProject(a, { name: `P${i}` });
   await assert.rejects(
     resolveAnonymousUser(db, {

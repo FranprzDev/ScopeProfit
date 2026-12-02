@@ -7,6 +7,7 @@ import { StorageService } from '../storage/storage.service';
 import { markdown, render, validateEditor } from './render';
 import { ProjectStatus } from '@prisma/client';
 import { validateBriefForSave } from '../brief/brief.validation';
+import { isAnonymousUser } from '../../security';
 
 type Artifact = { path: string; checksum: string; size: number };
 type Artifacts = Record<'md' | 'pdf' | 'docx', Artifact>;
@@ -289,7 +290,8 @@ export class DocumentsService {
           where: { id: projectId },
           include: { brief: true, document: true },
         });
-        if (!project?.document) return fail('DOCUMENT_NOT_FOUND', 'Document not found', 404);
+        if (!project?.document || (isAnonymousUser(user) && project.ownerId !== user.id))
+          return fail('DOCUMENT_NOT_FOUND', 'Document not found', 404);
         if (project.status === ProjectStatus.archived)
           return fail('PROJECT_LOCKED', 'Archived projects cannot be approved or delivered');
         if (project.document.currentVersion !== version)

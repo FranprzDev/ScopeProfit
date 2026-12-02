@@ -34,4 +34,7 @@ export function secureEqual(a: string, b: string) {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+/** Throwaway anonymous MCP users (see modules/mcp/anonymous.ts) only ever see their own projects. */
+export const isAnonymousUser = (user: { email?: string | null }) =>
+  !!user.email?.endsWith('@anon.scopeprofit.invalid');
 export const isAuthorizedProfessional = (user: { role: string }) => user.role === 'professional';
