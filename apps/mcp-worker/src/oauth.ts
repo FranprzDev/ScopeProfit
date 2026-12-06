@@ -54,6 +54,7 @@ export function oauthApp() {
 
   const lite = async (c: { req: { raw: Request } }, handler: Parameters<typeof runHandler>[0]) => {
     const req = new LiteRequest(c.req.raw, new URL(c.req.raw.url));
+    req.url = '/';
     req.body = await parseBody(c.req.raw);
     return runHandler(handler, req, new LiteResponse());
   };
