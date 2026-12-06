@@ -16,27 +16,31 @@ export class LiteRequest {
   readonly query: Record<string, string>;
   readonly headers: Headers;
   readonly protocol = 'https';
+  url: string;
   body: unknown;
   auth?: unknown;
   client?: unknown;
+  private readonly parsed: URL;
 
   constructor(
     readonly request: Request,
-    readonly url: URL,
+    url: URL,
   ) {
+    this.parsed = url;
+    this.url = url.pathname + url.search;
     this.method = request.method;
     this.headers = request.headers;
     this.query = Object.fromEntries(url.searchParams.entries());
   }
 
   get hostname() {
-    return this.url.hostname;
+    return this.parsed.hostname;
   }
   get path() {
-    return this.url.pathname;
+    return this.parsed.pathname;
   }
   get search() {
-    return this.url.search;
+    return this.parsed.search;
   }
 
   header(name: string) {
