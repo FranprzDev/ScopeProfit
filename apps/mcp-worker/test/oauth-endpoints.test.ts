@@ -44,6 +44,34 @@ test('DCR: POST /register returns 201 with client_id through the adapter', async
   assert.equal(clients.length, 1);
 });
 
+test('DCR: register whose clientsStore settles after a macrotask still responds (prod race)', async () => {
+  const store = {
+    async registerClient(client: unknown) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return client;
+    },
+    async getClient() {
+      return undefined;
+    },
+  };
+  const res = await run(
+    clientRegistrationHandler({ clientsStore: store as never, rateLimit: false }),
+    'https://x.test/register',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'slow-store',
+        redirect_uris: ['https://claude.ai/api/mcp/auth_callback'],
+        token_endpoint_auth_method: 'none',
+      }),
+    },
+  );
+  assert.equal(res.status, 201);
+  const body = (await res.json()) as { client_id?: string };
+  assert.ok(body.client_id, 'client_id present');
+});
+
 test('metadata: well-known endpoints return the JSON document through the adapter', async () => {
   const res = await run(
     metadataHandler({

@@ -56,6 +56,10 @@ export class LiteResponse {
   readonly headers = new Headers();
   private body: unknown = '';
   private isJson = true;
+  private resolveFinished!: () => void;
+  readonly finished: Promise<void> = new Promise((resolve) => {
+    this.resolveFinished = resolve;
+  });
 
   status(code: number) {
     this.statusCode = code;
@@ -84,11 +88,13 @@ export class LiteResponse {
     this.body = body;
     this.isJson = true;
     if (!this.headers.has('content-type')) this.headers.set('content-type', 'application/json');
+    this.resolveFinished();
     return this;
   }
   send(body: unknown) {
     this.body = body;
     if (typeof body === 'string') this.isJson = false;
+    this.resolveFinished();
     return this;
   }
   redirect(target: string): void;
@@ -99,9 +105,11 @@ export class LiteResponse {
     this.statusCode = code;
     this.headers.set('location', target);
     this.body = '';
+    this.resolveFinished();
   }
   end(body?: unknown) {
     if (body !== undefined) this.body = body;
+    this.resolveFinished();
   }
 
   toResponse(): Response {
@@ -133,13 +141,22 @@ export async function runHandler(
   res: LiteResponse,
 ): Promise<Response> {
   let nextError: unknown;
-  try {
-    await handler(req, res, (error?: unknown) => {
+  const completed = new Promise<void>((resolve) => {
+    try {
+      const result = handler(req, res, (error?: unknown) => {
+        nextError = error;
+        resolve();
+      });
+      Promise.resolve(result).catch((error: unknown) => {
+        nextError = nextError ?? error;
+        resolve();
+      });
+    } catch (error) {
       nextError = error;
-    });
-  } catch (error) {
-    nextError = error;
-  }
+      resolve();
+    }
+  });
+  await Promise.race([completed, res.finished]);
   if (nextError) return errorResponse(nextError);
   return res.toResponse();
 }
