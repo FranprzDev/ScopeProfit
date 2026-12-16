@@ -76,6 +76,7 @@ There is no client portal and no email delivery: you review the exported PDF/DOC
 - **Bot:** grammY webhook with `secret_token`
 - **Quality:** unit, integration, MCP (SDK client over xmcp HTTP) and e2e (HTTP, OAuth, stdio) tests on real PostgreSQL; separate backend and landing CI pipelines
 - **Deploy:** Docker Compose with PostgreSQL and persistent volumes
+- **Hosted instance:** Cloudflare Worker (`apps/mcp-worker`) with Neon Postgres via `@neondatabase/serverless` and `@prisma/adapter-neon`
 
 ## Commands
 
