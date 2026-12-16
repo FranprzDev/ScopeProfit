@@ -246,10 +246,11 @@ pnpm --filter @scopeprofit/api run build`}</code>
             .
           </p>
           <p>
-            ¿Sin Docker? También sirve una PostgreSQL gestionada con free tier (por ejemplo <a href="https://neon.com">Neon</a>):
-            te dan la <code>DATABASE_URL</code> lista para pegar en <code>.env</code>. La instancia
-            pública del autor corre así, sin pagar nada: Cloudflare Workers (free) + Neon Postgres
-            (free); el código del worker está en <code>apps/mcp-worker</code> del repo.
+            ¿Sin Docker? También sirve una PostgreSQL gestionada con free tier (por ejemplo{' '}
+            <a href="https://neon.com">Neon</a>): te dan la <code>DATABASE_URL</code> lista para
+            pegar en <code>.env</code>. La instancia pública del autor corre así, sin pagar nada:
+            Cloudflare Workers (free) + Neon Postgres (free); el código del worker está en{' '}
+            <code>apps/mcp-worker</code> del repo.
           </p>
 
           <h3>2. Crear tu API key</h3>
