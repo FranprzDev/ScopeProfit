@@ -220,7 +220,7 @@ export default function DocsPage() {
             una base PostgreSQL.
           </p>
 
-          <h3>1. Instalar</h3>
+          <h3 id="instalar">1. Instalar</h3>
           <pre className={s.pre}>
             <code>{`git clone https://github.com/FranprzDev/ScopeProfit.git
 cd ScopeProfit
@@ -246,7 +246,7 @@ pnpm --filter @scopeprofit/api run build`}</code>
             .
           </p>
           <p>
-            ¿Sin Docker? También sirve una PostgreSQL gestionada con free tier (por ejemplo Neon):
+            ¿Sin Docker? También sirve una PostgreSQL gestionada con free tier (por ejemplo <a href="https://neon.com">Neon</a>):
             te dan la <code>DATABASE_URL</code> lista para pegar en <code>.env</code>. La instancia
             pública del autor corre así, sin pagar nada: Cloudflare Workers (free) + Neon Postgres
             (free); el código del worker está en <code>apps/mcp-worker</code> del repo.
