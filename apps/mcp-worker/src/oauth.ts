@@ -27,14 +27,13 @@ export function oauthApp() {
   const endpoints = (env: WorkerEnv) => {
     const container = getContainer(env);
     const issuer = new URL(env.PUBLIC_API_URL);
-    const resource = new URL('/api/mcp', issuer);
     const metadata = createOAuthMetadata({
       provider: container.provider,
       issuerUrl: issuer,
       baseUrl: issuer,
       scopesSupported: [MCP_SCOPE],
     });
-    return { metadata, resource, container };
+    return { metadata, container };
   };
 
   const tracked = async (
@@ -65,21 +64,22 @@ export function oauthApp() {
       lite(c, metadataHandler(metadata) as never),
     );
   });
-  app.get('/.well-known/oauth-protected-resource', (c) => {
-    const { resource, container } = endpoints(c.env);
-    const env = c.env;
-    return tracked(c, container, 'oauth_metadata', () =>
-      lite(
+  app.on(
+    'GET',
+    ['/.well-known/oauth-protected-resource/api/mcp', '/.well-known/oauth-protected-resource'],
+    (c) => {
+      const issuer = new URL(c.env.PUBLIC_API_URL);
+      return lite(
         c,
         metadataHandler({
-          resource: resource.href,
-          authorization_servers: [new URL(env.PUBLIC_API_URL).href],
+          resource: new URL('/api/mcp', issuer).href,
+          authorization_servers: [issuer.href],
           scopes_supported: [MCP_SCOPE],
           resource_name: 'ScopeProfit',
         } as never) as never,
-      ),
-    );
-  });
+      );
+    },
+  );
 
   app.on(['GET', 'POST'], '/authorize', async (c) => {
     const container = getContainer(c.env);

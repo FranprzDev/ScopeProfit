@@ -5,6 +5,7 @@
  * registered on an McpServer and runs inside the same scopeToolContext the API provides.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { getOAuthProtectedResourceMetadataUrl } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { scopeToolContext } from '../../api/src/modules/mcp/tool-context';
 import { MCP_SCOPE, type McpPrincipal } from '../../api/src/modules/mcp/oauth.provider';
@@ -61,7 +62,7 @@ export async function handleMcp(
   ctx: WaitUntil,
 ): Promise<Response> {
   const issuer = publicApiUrl();
-  const resourceMetadataUrl = `${issuer}/.well-known/oauth-protected-resource`;
+  const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(new URL('/api/mcp', issuer));
 
   const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   const rate = mcpRateLimiter().check(ip);
