@@ -118,3 +118,27 @@ test('revoke: POST /revoke reaches the provider through the adapter', async () =
   assert.equal(res.status, 200);
   assert.equal(revoked, 'tok-123');
 });
+
+test('the Worker serves protected-resource discovery at the MCP path and the original URL', async () => {
+  const { oauthApp } = await import('../src/oauth');
+  const origin = 'https://scopeprofit.test';
+  const app = oauthApp();
+  const env = {
+    PUBLIC_API_URL: origin,
+    DATABASE_URL: '',
+    ENCRYPTION_KEY: '',
+  };
+  for (const path of [
+    '/.well-known/oauth-protected-resource/api/mcp',
+    '/.well-known/oauth-protected-resource',
+  ]) {
+    const response = await app.request(`${origin}${path}`, {}, env);
+    assert.equal(response.status, 200, path);
+    const metadata = (await response.json()) as {
+      resource: string;
+      authorization_servers: string[];
+    };
+    assert.equal(metadata.resource, `${origin}/api/mcp`);
+    assert.deepEqual(metadata.authorization_servers, [`${origin}/`]);
+  }
+});
