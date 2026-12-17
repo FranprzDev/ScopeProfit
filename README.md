@@ -31,16 +31,27 @@ ChatGPT · Claude · Cursor · Grok bots · custom agents
 
 ## Quick start (local)
 
+Use Node 22 (the version used in CI), pnpm, and a running PostgreSQL database. From the repository root:
+
 ```bash
-pnpm install
-cp .env.example .env              # fill DATABASE_URL, ENCRYPTION_KEY, PUBLIC_API_URL
+pnpm install --frozen-lockfile
+cp .env.example .env
+chmod 600 .env
+# Set DATABASE_URL for your PostgreSQL and ENCRYPTION_KEY to 32 random bytes in base64.
+# Generate a key with: node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))'
+# For a local install, leave PUBLIC_API_URL and WEB_URL at their localhost defaults.
+# Load the settings into this shell before running the workspace commands.
+set -a
+. ./.env
+set +a
 pnpm --filter @scopeprofit/contracts run build
 pnpm run db:migrate
 pnpm --filter @scopeprofit/api run build
 pnpm --filter @scopeprofit/api run mcp:keys create --email <your-email> --label local
 pnpm run dev:api                  # MCP endpoint at http://localhost:3001/api/mcp
-pnpm run dev:landing              # landing at http://localhost:3000
 ```
+
+In a second terminal, run `pnpm run dev:landing` for the optional landing page. The MCP flow does not use the example AI gateway key: leave it empty unless you are setting up optional server-side analysis on the Nest API. The local API key printed by `mcp:keys create` is yours to store and configure in your client; it is not a vendor key.
 
 Then connect a client as described in `docs/mcp.md` (ChatGPT, Claude, Claude Code, Cursor, OpenAI Responses API, MCP Inspector, raw HTTP).
 
@@ -59,11 +70,11 @@ Use the opt-in HTTPS overlay and host-led drafting setup in [docs/self-host-chat
 
 ScopeProfit is used **through an MCP client**, not a web UI. You talk to it from ChatGPT, Claude, Cursor, Claude Code or your own agent:
 
-**Install it yourself (self-hosted, ~5 minutes, nothing to request):** clone the repo, `pnpm install`, point `.env` at any PostgreSQL, run the migrations and create your own API key with `mcp:keys create` — then connect over stdio (`mcp:stdio`) or local HTTP. Any agent that can run shell commands can do the whole setup from the guide at [scopeprofit.vercel.app/docs](https://scopeprofit.vercel.app/docs). ScopeProfit is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.FranprzDev/scopeprofit`.
+**Install it yourself (self-hosted, ~5 minutes, nothing to request):** clone the repo, `pnpm install`, configure and load `.env` as shown above, run the migrations and create your own API key with `mcp:keys create` — then connect over stdio (`mcp:stdio`) or local HTTP. Any agent that can run shell commands can do the whole setup from the guide at [scopeprofit.vercel.app/docs](https://scopeprofit.vercel.app/docs). ScopeProfit is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.FranprzDev/scopeprofit`.
 
 1. **No key needed on the public instance:** connect to `https://scopeprofit-mcp.franutn23.workers.dev/api/mcp` and call the tools. Each session gets a throwaway workspace (up to 5 projects, deleted after 24 hours). To keep projects and exports, use an API key; on your own installation create one with `pnpm --filter @scopeprofit/api run mcp:keys create --email you@example.com --label local`.
 2. Connect your host — per-client recipes (ChatGPT OAuth, Claude connector, Claude Code header, local stdio for Claude Desktop/Cursor) are in [docs/mcp.md](docs/mcp.md).
-3. Typical flow: `create_project` → `add_client_input` → answer `list_pending_questions` → draft with `update_scope_section` → `approve_scope` → `export_document` → `save_quote` → `export_quote` → `decide_quote`. Eight-call quickstart and the full error-code table: [docs/mcp.md](docs/mcp.md#quickstart-a-full-project-in-eight-calls).
+3. Typical flow: `create_project` → `add_client_input` → answer `list_pending_questions` → draft with `update_scope_section` → `approve_scope` → `export_document` → `save_quote` → `export_quote` → `decide_quote`. Quickstart and the full error-code table: [docs/mcp.md](docs/mcp.md#quickstart-a-full-project).
 
 There is no client portal and no email delivery: you review the exported PDF/DOCX, share the signed link with your client yourself, and record their answer with `decide_quote`.
 
