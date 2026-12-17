@@ -58,20 +58,16 @@ After `answer_question`, review the answer and update affected sections with `up
 
 `answer_question` records evidence and removes the answered question. Its `reviewRequired` response lists sections to review, including the summary: no other section is automatically rewritten. Update affected sections using the current brief version, then read the entire document back to look for contradictions. The checklist is guidance, not a semantic validator. A valid source quote, zero pending questions or successful tool calls do not prove that the scope is consistent, complete or correctly estimated. The professional must review the content before approval.
 
-## Quickstart: a full project in eight calls
+## Quickstart: a full project
 
-```text
-1. create_project        { "name": "Booking app for Acme", "client_name": "Acme" }
-2. add_client_input      { "project_id", "text": "<what the client said, verbatim>" }   # repeat per message/file
-3. get_tldr              { "project_id" }                                               # where do I stand
-4. list_pending_questions { "project_id", "blocking_only": true }                        # note brief_version
-5. answer_question       { "project_id", "question_id": "Q1", "answer": "...", "expected_version": <brief_version> }
-6. update_scope_section  { "project_id", "expected_version": <brief_version>, "section": "requirements", "value": [...] }
-7. approve_scope         { "project_id", "document_version": <n> }                       # ask the professional first
-8. export_document       { "project_id", "format": "pdf" }                               # share the link yourself
-```
+1. Call `create_project` with a project name and optional `client_name`. Use the returned `projectId` as `project_id` in the following calls.
+2. Call `add_client_input` with each client message verbatim and leave `analyze` off for host-led drafting. Use `get_conversation` to find the message IDs for source citations.
+3. Read `get_scope_document` for the current `briefVersion`. Write the summary, requirements, questions, risks, scope lists, acceptance criteria, estimates and next steps with `update_scope_section`, one section at a time. Each write takes the latest `briefVersion` as `expected_version` and returns the next one. Cite exact quotes in requirements.
+4. Read `list_pending_questions` with `blocking_only: true`. If the client has answered one, record the answer verbatim with `answer_question`, using the `briefVersion` from the question list. Review and update any affected sections; an answer does not update requirements or estimates by itself.
+5. Read back `get_scope_document` and `get_project` to review the scope and current document version. After the professional confirms the scope is ready, call `approve_scope` with that `document_version`, then `export_document` to get a signed link. Share the link yourself after reviewing the export.
+6. Use `save_quote` with `from_estimates: true` (or explicit `lines`) and the professional's own `rate_card` if none is set. Review with `get_quote`, download with `export_quote`, and use `decide_quote` only after the client answers. Post-approval scope changes go to `log_change_request`.
 
-Quote it afterwards: `save_quote` (with `from_estimates: true` or explicit `lines`) → `get_quote` → `export_quote` → `decide_quote` once the client answers. Post-approval changes go to `log_change_request`.
+The hosted Cloudflare Worker supports host-led drafting. It does not run the optional background analysis loop; leave `analyze` and `reanalyze` off there. That loop is available only on a Nest API deployment configured with the optional provider keys.
 
 ## Error codes
 

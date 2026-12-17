@@ -224,11 +224,16 @@ export default function DocsPage() {
           <pre className={s.pre}>
             <code>{`git clone https://github.com/FranprzDev/ScopeProfit.git
 cd ScopeProfit
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env
-# Editá .env: DATABASE_URL (tu PostgreSQL) y ENCRYPTION_KEY
+chmod 600 .env
+# Editá .env: configurá DATABASE_URL y ENCRYPTION_KEY
 # (32 bytes aleatorios en base64; generala con:
 #   node scripts/preflight.mjs --generate-secrets)
+# Dejá AI_GATEWAY_API_KEY vacío para redactar desde el cliente.
+set -a
+. ./.env
+set +a
 pnpm --filter @scopeprofit/contracts run build
 pnpm run db:migrate
 pnpm --filter @scopeprofit/api run build`}</code>
@@ -269,14 +274,16 @@ pnpm --filter @scopeprofit/api run build`}</code>
           <h3>3. Conectar el agente</h3>
           <p>
             <strong>stdio (Claude Code, Cursor, Claude Desktop):</strong> el camino más simple, todo
-            local. El cliente ejecuta este comando en la carpeta del repo, con{' '}
-            <code>DATABASE_URL</code> y <code>SCOPEPROFIT_API_KEY</code> en el entorno:
+            local. El cliente ejecuta este comando en la carpeta del repo. Pasale los valores de{' '}
+            <code>DATABASE_URL</code>, <code>ENCRYPTION_KEY</code>, <code>PUBLIC_API_URL</code> y{' '}
+            <code>SCOPEPROFIT_API_KEY</code> en el entorno:
           </p>
           <pre className={s.pre}>
             <code>{`pnpm --filter @scopeprofit/api run mcp:stdio`}</code>
           </pre>
           <p>
-            <strong>HTTP local:</strong> <code>pnpm run dev:api</code> y el endpoint queda en{' '}
+            <strong>HTTP local:</strong> con el entorno ya cargado, ejecutá{' '}
+            <code>pnpm run dev:api</code> y el endpoint queda en{' '}
             <code>http://localhost:3001/api/mcp</code> (Streamable HTTP, Bearer key).
           </p>
           <p>
