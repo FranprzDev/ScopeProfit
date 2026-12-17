@@ -624,7 +624,27 @@ test('a full scoping flow runs end to end through MCP tools', dbOnly, async () =
     });
     assert.equal(changes.changeRequests.length, 1);
 
+    const quote = await data<{ status: string; totalMin: number; totalMax: number }>('save_quote', {
+      project_id: projectId,
+      from_estimates: true,
+      rate_card: { hourly_rate: 50, currency: 'USD', margin_percent: 0 },
+    });
+    assert.equal(quote.status, 'draft');
+    assert.equal(quote.totalMin, 2000);
+    assert.equal(quote.totalMax, 3000);
+    assert.equal(
+      (await data<{ status: string }>('get_project', { project_id: projectId })).status,
+      'approved',
+    );
+
     await data('archive_project', { project_id: projectId });
+    assert.equal(
+      await errorCode('save_quote', {
+        project_id: projectId,
+        terms: 'No changes after archiving.',
+      }),
+      'PROJECT_LOCKED',
+    );
     const listed = await data<{ projects: { projectId: string }[] }>('list_projects', {
       limit: 100,
     });

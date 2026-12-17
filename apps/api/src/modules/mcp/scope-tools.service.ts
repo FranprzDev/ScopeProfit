@@ -684,7 +684,9 @@ export class ScopeToolsService {
       validUntil?: string | null;
     },
   ) {
-    const project = await this.editable(user, input.projectId);
+    const project = await this.project(user, input.projectId);
+    if (project.status === ProjectStatus.archived || project.status === ProjectStatus.delivered)
+      fail('PROJECT_LOCKED', 409, `Project is ${project.status} and can no longer be edited`);
     const quote = await this.quotes.upsertDraft(user, input.projectId, input, project);
     return {
       ...quote,
