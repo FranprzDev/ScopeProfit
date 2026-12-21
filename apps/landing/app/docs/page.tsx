@@ -375,9 +375,11 @@ pnpm --filter @scopeprofit/api run build`}</code>
           </ol>
           <p>
             Si el cliente pide un cambio después de la aprobación: <code>log_change_request</code>{' '}
-            lo registra y <code>update_scope_section</code> crea una versión nueva del documento.
-            También podés dejar el registro conversado con <code>add_client_input</code> y{' '}
-            <code>get_conversation</code>.
+            lo registra y lo clasifica como <code>in_scope</code>, <code>out_of_scope</code> o{' '}
+            <code>ambiguous</code>, y <code>list_change_requests</code> te devuelve el historial. El
+            proyecto aprobado queda bloqueado: <code>update_scope_section</code> y{' '}
+            <code>add_client_input</code> responden <code>PROJECT_LOCKED</code>, así que el alcance
+            nuevo se acuerda fuera del documento.
           </p>
         </section>
 

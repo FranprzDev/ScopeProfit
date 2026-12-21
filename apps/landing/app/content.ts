@@ -104,7 +104,7 @@ export const TOOL_GROUPS: ToolGroup[] = [
       {
         name: 'answer_question',
         kind: ToolKind.Write,
-        text: 'Guarda la respuesta del cliente, cierra la pregunta y regenera el documento.',
+        text: 'Guarda la respuesta del cliente, cierra la pregunta y te pide revisar las secciones afectadas.',
         keywords: ['responder', 'respuesta', 'preguntas', 'dudas', 'cliente'],
       },
     ],
