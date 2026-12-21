@@ -82,6 +82,17 @@ export function validateQuoteMilestones(input: unknown): QuoteMilestoneInput[] {
   });
 }
 
+export function parseValidUntil(value: string | null): Date | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (!trimmed)
+    fail('INVALID_QUOTE_INPUT', 400, 'valid_until is empty; pass an ISO 8601 date or null');
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime()))
+    fail('INVALID_QUOTE_INPUT', 400, `valid_until is not a valid ISO 8601 date: "${trimmed}"`);
+  return date;
+}
+
 export function assertDraftQuote(status: QuoteStatus): void {
   if (status !== QuoteStatus.draft)
     fail('QUOTE_NOT_DRAFT', 409, `Quote is ${status}; only a draft quote can be changed or sent`);

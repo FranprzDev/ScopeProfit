@@ -23,6 +23,7 @@ import { computeQuoteTotals, type QuoteLineInput } from './pricing.calc';
 import {
   assertDraftQuote,
   parseRateCardSnapshot,
+  parseValidUntil,
   validateQuoteLines,
   validateQuoteMilestones,
   type QuoteMilestoneInput,
@@ -245,7 +246,7 @@ export class QuotesService {
       fields.push('terms');
     }
     if (input.validUntil !== undefined) {
-      data.validUntil = input.validUntil === null ? null : new Date(input.validUntil);
+      data.validUntil = parseValidUntil(input.validUntil);
       fields.push('validUntil');
     }
     if (input.lines !== undefined) fields.push('lines');
