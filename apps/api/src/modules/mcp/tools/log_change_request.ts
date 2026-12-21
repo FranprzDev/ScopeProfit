@@ -12,7 +12,7 @@ export const schema = {
 export const metadata: ToolMetadata = {
   name: 'log_change_request',
   description:
-    'Record a change the client asks for after scoping. It is classified against the scope as in_scope, out_of_scope or ambiguous.',
+    'Record a change the client asks for, before or after approval. It is classified against the scope as in_scope, out_of_scope or ambiguous.',
   annotations: { ...write, title: 'Log change request' },
 };
 

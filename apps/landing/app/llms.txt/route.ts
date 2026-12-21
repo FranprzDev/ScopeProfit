@@ -44,7 +44,7 @@ create_project, list_projects, get_project, archive_project, add_client_input, g
 6. export_document (pdf or docx) for a signed download link
 7. save_quote with lines and payment milestones, export_quote, then decide_quote when the client answers
 
-Change requests after approval go through log_change_request; scope edits use expected_version for optimistic concurrency. Signed download links expire (default 60 minutes): request a fresh one with export_document or export_quote.
+Change requests go through log_change_request, before or after approval; scope edits use expected_version for optimistic concurrency. Signed download links expire (default 60 minutes): request a fresh one with export_document or export_quote.
 `;
 
 export function GET(): Response {

@@ -109,7 +109,8 @@ const TOOLS: ToolDoc[] = [
   {
     name: 'log_change_request',
     kind: 'write',
-    description: 'Registra un pedido de cambio después de la aprobación.',
+    description:
+      'Registra un pedido de cambio del cliente y lo clasifica: dentro del alcance, fuera o ambiguo.',
     example: '{ "project_id": "<id>", "request": "El cliente agregó una sección de blog" }',
   },
   {
@@ -147,7 +148,7 @@ const TOOLS: ToolDoc[] = [
   {
     name: 'decide_quote',
     kind: 'write',
-    description: 'Marca el borrador como aceptado o rechazado. Acción terminal.',
+    description: 'Marca el borrador como aceptado o rechazado. No se puede deshacer.',
     example: '{ "project_id": "<id>", "decision": "accepted" }',
   },
 ];
@@ -374,12 +375,13 @@ pnpm --filter @scopeprofit/api run build`}</code>
             </li>
           </ol>
           <p>
-            Si el cliente pide un cambio después de la aprobación: <code>log_change_request</code>{' '}
-            lo registra y lo clasifica como <code>in_scope</code>, <code>out_of_scope</code> o{' '}
-            <code>ambiguous</code>, y <code>list_change_requests</code> te devuelve el historial. El
-            proyecto aprobado queda bloqueado: <code>update_scope_section</code> y{' '}
-            <code>add_client_input</code> responden <code>PROJECT_LOCKED</code>, así que el alcance
-            nuevo se acuerda fuera del documento.
+            Si el cliente pide un cambio, antes o después de la aprobación:{' '}
+            <code>log_change_request</code> lo registra y lo clasifica como <code>in_scope</code>,{' '}
+            <code>out_of_scope</code> o <code>ambiguous</code>, y <code>list_change_requests</code>{' '}
+            te devuelve el historial. Antes de aprobar podés editar el alcance con{' '}
+            <code>update_scope_section</code>; una vez aprobado, el proyecto queda bloqueado y{' '}
+            <code>update_scope_section</code> y <code>add_client_input</code> responden{' '}
+            <code>PROJECT_LOCKED</code>, así que el alcance nuevo se acuerda fuera del documento.
           </p>
         </section>
 
@@ -411,8 +413,9 @@ pnpm --filter @scopeprofit/api run build`}</code>
             </li>
             <li>
               Hay una sola cotización por proyecto: <code>save_quote</code> la crea o reemplaza
-              mientras esté en borrador. <code>decide_quote</code> es terminal: después de aceptar o
-              rechazar no se puede editar ni reexportar.
+              mientras esté en borrador. <code>decide_quote</code> cierra la cotización: después de
+              aceptar o rechazar no se puede editar, pero el PDF o Word se puede seguir exportando.
+              <code> valid_until</code> no puede quedar en el pasado.
             </li>
             <li>
               El servidor es stateless: cada request viaja completo (endpoint <code>/api/mcp</code>{' '}
