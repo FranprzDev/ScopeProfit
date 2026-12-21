@@ -25,6 +25,7 @@ import {
   assertDraftQuote,
   assertSentQuote,
   parseRateCardSnapshot,
+  parseValidUntil,
   validateQuoteLines,
   validateQuoteMilestones,
 } from '../src/modules/pricing/pricing.validation';
@@ -395,6 +396,13 @@ test('milestone amounts must be strictly positive', () => {
   assert.deepEqual(validateQuoteMilestones([]), []);
   throwsCode(() => validateQuoteMilestones([{ name: 'A', amount: -100 }]), 'INVALID_MILESTONES');
   throwsCode(() => validateQuoteMilestones([{ name: 'A', amount: 0 }]), 'INVALID_MILESTONES');
+});
+
+test('valid_until must be a real date', () => {
+  assert.equal(parseValidUntil(null), null);
+  assert.equal(parseValidUntil('2030-01-01')?.toISOString(), '2030-01-01T00:00:00.000Z');
+  throwsCode(() => parseValidUntil('no-es-fecha'), 'INVALID_QUOTE_INPUT');
+  throwsCode(() => parseValidUntil('   '), 'INVALID_QUOTE_INPUT');
 });
 
 test('only a draft quote can be patched', () => {
