@@ -435,6 +435,38 @@ test(
 );
 
 test(
+  'concurrent quote line saves replace lines atomically and keep totals consistent',
+  { skip: skip ? 'DATABASE_URL not set' : false },
+  async () => {
+    const owner = await db.user.create({
+      data: { email: `owner-race-${runId}@scopeprofit.test`, role: 'professional' },
+    });
+    await rateCards.upsert(owner, {
+      label: 'Race',
+      hourlyRate: 10,
+      currency: 'USD',
+      marginPercent: 0,
+    });
+    const project = await projects.create(owner, 'Carrera de lineas');
+    await seedPricingBrief(project.id);
+    await quotes.generate(owner, project.id);
+
+    const results = await Promise.allSettled([
+      quotes.patch(owner, project.id, { lines: [{ module: 'A', minHours: 1, maxHours: 2 }] }),
+      quotes.patch(owner, project.id, { lines: [{ module: 'B', minHours: 10, maxHours: 20 }] }),
+    ]);
+    assert.ok(results.every((result) => result.status === 'fulfilled'));
+
+    const saved = await quotes.get(owner, project.id);
+    const modules = saved.lines.map((line) => line.module);
+    assert.equal(modules.length, 1, `expected exactly one line, got ${modules.join('+')}`);
+    const expected = modules[0] === 'A' ? { min: 10, max: 20 } : { min: 100, max: 200 };
+    assert.equal(saved.totalMin, expected.min);
+    assert.equal(saved.totalMax, expected.max);
+  },
+);
+
+test(
   'the send and decision transitions are guarded by status and role',
   { skip: skip ? 'DATABASE_URL not set' : false },
   async () => {

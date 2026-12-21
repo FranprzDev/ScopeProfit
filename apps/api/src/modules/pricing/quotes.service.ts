@@ -19,7 +19,7 @@ import { AuthService } from '../auth/auth.service';
 import { fail, isAnonymousUser } from '../../security';
 import { validateBrief } from '../brief/brief.validation';
 import { buildQuoteProposal, renderQuoteProposal } from '../documents/render-quote';
-import { computeQuoteTotals, type QuoteLineInput, type QuoteTotals } from './pricing.calc';
+import { computeQuoteTotals, type QuoteLineInput } from './pricing.calc';
 import {
   assertDraftQuote,
   parseRateCardSnapshot,
@@ -234,10 +234,9 @@ export class QuotesService {
     await this.authorize(user, projectId);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
-      include: quoteInclude(),
+      select: { id: true },
     });
     if (!quote) fail('QUOTE_NOT_FOUND', 404);
-    assertDraftQuote(quote.status);
 
     const fields: string[] = [];
     const data: Prisma.QuoteUpdateInput = {};
@@ -249,17 +248,7 @@ export class QuotesService {
       data.validUntil = input.validUntil === null ? null : new Date(input.validUntil);
       fields.push('validUntil');
     }
-    let totals: QuoteTotals | undefined;
-    if (input.lines !== undefined) {
-      fields.push('lines');
-      const rateCard = parseRateCardSnapshot(quote.rateCardSnapshot);
-      if (!rateCard) fail('RATE_CARD_REQUIRED', 400);
-      totals = computeQuoteTotals(validateQuoteLines(input.lines), rateCard);
-      data.subtotalMin = totals.subtotalMin;
-      data.subtotalMax = totals.subtotalMax;
-      data.totalMin = totals.totalMin;
-      data.totalMax = totals.totalMax;
-    }
+    if (input.lines !== undefined) fields.push('lines');
     let milestones: QuoteMilestoneInput[] | undefined;
     if (input.milestones !== undefined) {
       fields.push('milestones');
@@ -267,24 +256,38 @@ export class QuotesService {
     }
 
     const saved = await this.db.$transaction(async (tx) => {
-      if (totals) {
-        await tx.quoteLine.deleteMany({ where: { quoteId: quote.id } });
+      await tx.$queryRaw`SELECT id FROM quotes WHERE id = ${quote.id}::uuid FOR UPDATE`;
+      const current = await tx.quote.findUniqueOrThrow({ where: { id: quote.id } });
+      assertDraftQuote(current.status);
+      if (input.lines !== undefined) {
+        const rateCard = parseRateCardSnapshot(current.rateCardSnapshot);
+        if (!rateCard) fail('RATE_CARD_REQUIRED', 400);
+        const totals = computeQuoteTotals(validateQuoteLines(input.lines), rateCard);
+        data.subtotalMin = totals.subtotalMin;
+        data.subtotalMax = totals.subtotalMax;
+        data.totalMin = totals.totalMin;
+        data.totalMax = totals.totalMax;
+        await tx.quoteLine.deleteMany({ where: { quoteId: current.id } });
         await tx.quoteLine.createMany({
-          data: totals.lines.map((line, position) => ({ quoteId: quote.id, ...line, position })),
+          data: totals.lines.map((line, position) => ({
+            quoteId: current.id,
+            ...line,
+            position,
+          })),
         });
       }
       if (milestones) {
-        await tx.quoteMilestone.deleteMany({ where: { quoteId: quote.id } });
+        await tx.quoteMilestone.deleteMany({ where: { quoteId: current.id } });
         if (milestones.length)
           await tx.quoteMilestone.createMany({
             data: milestones.map((milestone, position) => ({
-              quoteId: quote.id,
+              quoteId: current.id,
               ...milestone,
               position,
             })),
           });
       }
-      const updated = await tx.quote.update({ where: { id: quote.id }, data });
+      const updated = await tx.quote.update({ where: { id: current.id }, data });
       await tx.auditEvent.create({
         data: {
           projectId,
@@ -312,7 +315,8 @@ export class QuotesService {
         where: { id: quote.id, status: QuoteStatus.draft },
         data: { status: QuoteStatus.sent, sentAt: new Date() },
       });
-      if (changed.count !== 1) fail('QUOTE_NOT_DRAFT', 409);
+      if (changed.count !== 1)
+        fail('QUOTE_NOT_DRAFT', 409, 'Quote is no longer a draft; reload it before sending');
       await tx.auditEvent.create({
         data: {
           projectId,
@@ -359,7 +363,8 @@ export class QuotesService {
           ...(quote.status === QuoteStatus.draft ? { sentAt: new Date() } : {}),
         },
       });
-      if (changed.count !== 1) fail('QUOTE_NOT_SENDABLE', 409);
+      if (changed.count !== 1)
+        fail('QUOTE_NOT_SENDABLE', 409, 'Quote was already decided; reload it');
       await tx.auditEvent.create({
         data: {
           projectId,
