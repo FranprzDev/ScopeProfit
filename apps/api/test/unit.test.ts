@@ -3,9 +3,10 @@ process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || Buffer.alloc(32, 7).t
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpException } from '@nestjs/common';
-import { MaintenanceStatus, QuoteStatus } from '@prisma/client';
+import { MaintenanceStatus, Prisma, QuoteStatus } from '@prisma/client';
 import { encrypt, decrypt, hash, secureEqual, isAuthorizedProfessional } from '../src/security';
 import { isAllowedOrigin } from '../src/modules/mcp/origin';
+import { toolError } from '../src/modules/mcp/tool-contracts';
 import {
   validateBrief,
   validateBriefForSave,
@@ -43,6 +44,20 @@ import {
   validateHoursPerMonth,
 } from '../src/modules/maintenance/maintenance.validation';
 import type { TiptapNode } from '@scopeprofit/contracts';
+
+test('a database transaction timeout surfaces as a retryable conflict', () => {
+  const error = new Prisma.PrismaClientKnownRequestError('Transaction already closed', {
+    code: 'P2028',
+    clientVersion: 'test',
+  });
+  const result = toolError(error) as {
+    isError?: boolean;
+    structuredContent?: { error?: { code?: string; message?: string } };
+  };
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent?.error?.code, 'CONFLICT');
+  assert.match(result.structuredContent?.error?.message ?? '', /retry/i);
+});
 
 test('Jev clarification threshold routes uncertain briefs to the LLM', () => {
   assert.equal(needsClarification(0.5), true);

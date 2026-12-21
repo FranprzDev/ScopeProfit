@@ -35,7 +35,10 @@ function result(data: ToolResult): CallToolResult {
 export function toolError(error: unknown): CallToolResult {
   let code = 'INTERNAL_ERROR';
   let message = 'Unable to complete the request';
-  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2028') {
+    code = 'CONFLICT';
+    message = 'The database was busy with another write; retry the same call';
+  } else if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
     code = 'VERSION_CONFLICT';
     message = 'Project changed during this request; read its current version and retry';
   } else if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
