@@ -316,16 +316,18 @@ export class DocumentsService {
             'Review carried-forward manual terms against the current brief before approval',
           );
         const brief = validateBriefForSave(project.brief.data);
+        const incomplete: string[] = [];
+        if (!brief.summary.trim()) incomplete.push('summary');
+        if (!brief.requirements.length) incomplete.push('requirements');
+        if (!brief.included.length) incomplete.push('included');
+        if (!brief.excluded.length) incomplete.push('excluded');
+        if (!brief.assumptions.length) incomplete.push('assumptions');
+        if (!brief.acceptanceCriteria.length) incomplete.push('acceptanceCriteria');
+        if (!brief.nextSteps.length) incomplete.push('nextSteps');
+        if (!brief.estimates.length) incomplete.push('estimates');
+        if (brief.requirements.some((r) => !r.source.trim()))
+          incomplete.push('requirements without a source quote');
         if (
-          !brief.summary.trim() ||
-          !brief.requirements.length ||
-          !brief.included.length ||
-          !brief.excluded.length ||
-          !brief.assumptions.length ||
-          !brief.acceptanceCriteria.length ||
-          !brief.nextSteps.length ||
-          !brief.estimates.length ||
-          brief.requirements.some((r) => !r.source.trim()) ||
           brief.estimates.some(
             (e) =>
               !Number.isFinite(e.minHours) ||
@@ -334,9 +336,11 @@ export class DocumentsService {
               e.maxHours < e.minHours,
           )
         )
+          incomplete.push('estimates with invalid hour ranges');
+        if (incomplete.length)
           return fail(
             'DOCUMENT_INCOMPLETE',
-            'Complete the required document sections before approval',
+            `Complete these sections before approval: ${incomplete.join(', ')}`,
           );
         if (brief.risks.some((r) => r.severity === 'red' && !r.mitigation.trim()))
           return fail('UNMITIGATED_RISK', 'Red risks require an explicit mitigation or assumption');
