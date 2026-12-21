@@ -133,9 +133,10 @@ const TOOLS: ToolDoc[] = [
   {
     name: 'save_quote',
     kind: 'write',
-    description: 'Crea o reemplaza el borrador de cotización (líneas + hitos de pago).',
+    description:
+      'Crea o reemplaza el borrador de cotización: líneas con rangos de horas e hitos de pago, con tu tarifa.',
     example:
-      '{ "project_id": "<id>", "currency": "USD", "lines": [{ "description": "Landing page", "amount": 400 }], "milestones": [{ "name": "Anticipo", "amount": 350 }] }',
+      '{ "project_id": "<id>", "rate_card": { "hourly_rate": 25, "currency": "USD" }, "lines": [{ "module": "Landing page", "min_hours": 20, "max_hours": 30 }], "milestones": [{ "name": "Anticipo", "percent": 50 }] }',
   },
   {
     name: 'export_quote',
