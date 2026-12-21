@@ -90,6 +90,14 @@ export function parseValidUntil(value: string | null): Date | null {
   const date = new Date(trimmed);
   if (Number.isNaN(date.getTime()))
     fail('INVALID_QUOTE_INPUT', 400, `valid_until is not a valid ISO 8601 date: "${trimmed}"`);
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  if (date.getTime() < todayStart.getTime())
+    fail(
+      'INVALID_QUOTE_INPUT',
+      400,
+      `valid_until is in the past: "${trimmed}". A quote that is already expired cannot be saved`,
+    );
   return date;
 }
 
