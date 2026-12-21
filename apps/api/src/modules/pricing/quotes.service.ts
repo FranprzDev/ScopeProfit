@@ -255,50 +255,53 @@ export class QuotesService {
       milestones = validateQuoteMilestones(input.milestones);
     }
 
-    const saved = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM quotes WHERE id = ${quote.id}::uuid FOR UPDATE`;
-      const current = await tx.quote.findUniqueOrThrow({ where: { id: quote.id } });
-      assertDraftQuote(current.status);
-      if (input.lines !== undefined) {
-        const rateCard = parseRateCardSnapshot(current.rateCardSnapshot);
-        if (!rateCard) fail('RATE_CARD_REQUIRED', 400);
-        const totals = computeQuoteTotals(validateQuoteLines(input.lines), rateCard);
-        data.subtotalMin = totals.subtotalMin;
-        data.subtotalMax = totals.subtotalMax;
-        data.totalMin = totals.totalMin;
-        data.totalMax = totals.totalMax;
-        await tx.quoteLine.deleteMany({ where: { quoteId: current.id } });
-        await tx.quoteLine.createMany({
-          data: totals.lines.map((line, position) => ({
-            quoteId: current.id,
-            ...line,
-            position,
-          })),
-        });
-      }
-      if (milestones) {
-        await tx.quoteMilestone.deleteMany({ where: { quoteId: current.id } });
-        if (milestones.length)
-          await tx.quoteMilestone.createMany({
-            data: milestones.map((milestone, position) => ({
+    const saved = await this.db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM quotes WHERE id = ${quote.id}::uuid FOR UPDATE`;
+        const current = await tx.quote.findUniqueOrThrow({ where: { id: quote.id } });
+        assertDraftQuote(current.status);
+        if (input.lines !== undefined) {
+          const rateCard = parseRateCardSnapshot(current.rateCardSnapshot);
+          if (!rateCard) fail('RATE_CARD_REQUIRED', 400);
+          const totals = computeQuoteTotals(validateQuoteLines(input.lines), rateCard);
+          data.subtotalMin = totals.subtotalMin;
+          data.subtotalMax = totals.subtotalMax;
+          data.totalMin = totals.totalMin;
+          data.totalMax = totals.totalMax;
+          await tx.quoteLine.deleteMany({ where: { quoteId: current.id } });
+          await tx.quoteLine.createMany({
+            data: totals.lines.map((line, position) => ({
               quoteId: current.id,
-              ...milestone,
+              ...line,
               position,
             })),
           });
-      }
-      const updated = await tx.quote.update({ where: { id: current.id }, data });
-      await tx.auditEvent.create({
-        data: {
-          projectId,
-          actorId: user.id,
-          action: 'quote.updated',
-          result: 'success',
-          metadata: { quoteId: updated.id, fields },
-        },
-      });
-      return tx.quote.findUniqueOrThrow({ where: { id: updated.id }, include: quoteInclude() });
-    });
+        }
+        if (milestones) {
+          await tx.quoteMilestone.deleteMany({ where: { quoteId: current.id } });
+          if (milestones.length)
+            await tx.quoteMilestone.createMany({
+              data: milestones.map((milestone, position) => ({
+                quoteId: current.id,
+                ...milestone,
+                position,
+              })),
+            });
+        }
+        const updated = await tx.quote.update({ where: { id: current.id }, data });
+        await tx.auditEvent.create({
+          data: {
+            projectId,
+            actorId: user.id,
+            action: 'quote.updated',
+            result: 'success',
+            metadata: { quoteId: updated.id, fields },
+          },
+        });
+        return tx.quote.findUniqueOrThrow({ where: { id: updated.id }, include: quoteInclude() });
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
     return toQuoteDto(saved);
   }
 
