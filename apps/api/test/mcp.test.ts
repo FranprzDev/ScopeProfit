@@ -1663,6 +1663,10 @@ test('quote validations explain what to fix', dbOnly, async () => {
     tools.saveQuote(owner, { projectId: created.projectId, validUntil: 'no-es-fecha' }),
     withMessage('INVALID_QUOTE_INPUT', /valid_until is not a valid ISO 8601 date/),
   );
+  await assert.rejects(
+    tools.saveQuote(owner, { projectId: created.projectId, validUntil: '2020-01-01' }),
+    withMessage('INVALID_QUOTE_INPUT', /valid_until is in the past/),
+  );
 });
 
 test('decide_quote and export_quote point to save_quote when no quote exists', dbOnly, async () => {

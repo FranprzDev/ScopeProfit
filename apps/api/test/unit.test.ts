@@ -405,6 +405,13 @@ test('valid_until must be a real date', () => {
   throwsCode(() => parseValidUntil('   '), 'INVALID_QUOTE_INPUT');
 });
 
+test('valid_until cannot already be expired', () => {
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(parseValidUntil(today)?.toISOString().slice(0, 10), today);
+  throwsCode(() => parseValidUntil('2020-01-01'), 'INVALID_QUOTE_INPUT');
+  assert.throws(() => parseValidUntil('2020-01-01'), /in the past/);
+});
+
 test('only a draft quote can be patched', () => {
   assert.doesNotThrow(() => assertDraftQuote(QuoteStatus.draft));
   for (const status of [QuoteStatus.sent, QuoteStatus.accepted, QuoteStatus.rejected]) {
