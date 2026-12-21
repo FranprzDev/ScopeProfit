@@ -831,6 +831,24 @@ test(
   },
 );
 
+test('approval names the sections that are still empty', dbOnly, async () => {
+  const created = await tools.createProject(owner, { name: 'Aprobacion incompleta' });
+  const document = await db.$transaction((tx) =>
+    documents.saveDraft(tx, created.projectId, owner.id),
+  );
+  await assert.rejects(
+    documents.approve(created.projectId, owner.id, document.version),
+    (error: unknown) => {
+      assert.ok(error instanceof HttpException);
+      const body = error.getResponse() as { code?: string; message?: string };
+      assert.equal(body.code, 'DOCUMENT_INCOMPLETE');
+      for (const section of ['summary', 'requirements', 'estimates', 'nextSteps'])
+        assert.match(body.message ?? '', new RegExp(section));
+      return true;
+    },
+  );
+});
+
 test(
   'conflicting answers persist only the committed evidence and expose a retryable conflict',
   dbOnly,
