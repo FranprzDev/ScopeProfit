@@ -157,6 +157,48 @@ test('an API key bearer token drives the tools over Streamable HTTP', dbOnly, as
   await assert.rejects(connect('sp_live_wrong'));
 });
 
+test('the demo allowlist limits an instance to the tools it names', dbOnly, async () => {
+  process.env.MCP_TOOL_ALLOWLIST = 'list_projects';
+  const client = await connect(apiKey);
+  try {
+    const { tools } = await client.listTools();
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      ['list_projects'],
+    );
+    const listed = await client.callTool({ name: 'list_projects', arguments: {} });
+    assert.ok(!listed.isError);
+    await assert.rejects(
+      client.callTool({ name: 'create_project', arguments: { name: 'Should not exist' } }),
+      /TOOL_NOT_ALLOWED/,
+    );
+    await assert.rejects(
+      client.callTool({
+        name: 'export_document',
+        arguments: { project_id: '00000000-0000-4000-8000-000000000000', format: 'pdf' },
+      }),
+      /TOOL_NOT_ALLOWED/,
+    );
+    await assert.rejects(
+      client.callTool({ name: 'get_scope_document', arguments: { project_id: 'x' } }),
+      /TOOL_NOT_ALLOWED/,
+    );
+  } finally {
+    await client.close();
+    delete process.env.MCP_TOOL_ALLOWLIST;
+  }
+  const after = await connect(apiKey);
+  try {
+    const created = await after.callTool({
+      name: 'create_project',
+      arguments: { name: 'Allowlist off again' },
+    });
+    assert.ok(!created.isError);
+  } finally {
+    await after.close();
+  }
+});
+
 test(
   'ChatGPT-style OAuth: dynamic registration, consent with an API key, PKCE token exchange and refresh',
   dbOnly,

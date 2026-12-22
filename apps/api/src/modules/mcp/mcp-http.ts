@@ -16,6 +16,7 @@ import { consentPage, verifyConsent } from './oauth-consent';
 import { ScopeToolsService } from './scope-tools.service';
 import { xmcpAdapter } from './xmcp-adapter';
 import { scopeToolContext } from './tool-context';
+import { TOOL_NOT_ALLOWED_CODE, blockedByAllowlist, toolAllowlist } from './tool-allowlist';
 import { publicApiUrl } from './export-links';
 import {
   ANONYMOUS_PLACEHOLDER,
@@ -90,13 +91,16 @@ export function mountMcp(app: INestApplication) {
         return void res.status(400).type('text').send('Unknown client.');
       const apiKey = typeof body.api_key === 'string' ? body.api_key.trim() : '';
       const verified = await keys.verify(apiKey).catch(() => null);
-      if (!verified)
+      if (!verified) {
+        const allowed = toolAllowlist();
         return consentPage(res, {
           clientName: client.client_name ?? 'MCP client',
           payload: body.request as string,
           redirectUri: claim.redirectUri,
           error: 'That API key is not valid or was revoked.',
+          allowedTools: allowed ? [...allowed] : undefined,
         });
+      }
       const code = await provider.issueCode({
         clientId: claim.clientId,
         apiKeyId: verified.key.id,
@@ -169,12 +173,61 @@ export function mountMcp(app: INestApplication) {
       try {
         const principal = req.auth?.extra as McpPrincipal | undefined;
         const user = principal?.user;
+        const body = req.body as
+          { id?: unknown; method?: string; params?: { name?: string } } | undefined;
+        const allowed = toolAllowlist();
+        if (allowed && body?.method === 'tools/list') {
+          const chunks: Buffer[] = [];
+          const end = res.end.bind(res);
+          const collect = (chunk: unknown) => {
+            if (typeof chunk === 'string') chunks.push(Buffer.from(chunk));
+            else if (chunk instanceof Uint8Array) chunks.push(Buffer.from(chunk));
+          };
+          res.write = ((chunk: unknown) => {
+            collect(chunk);
+            return true;
+          }) as typeof res.write;
+          res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+            collect(chunk);
+            const raw = Buffer.concat(chunks).toString('utf8');
+            const text = raw
+              .split('\n')
+              .map((line) => {
+                const prefix = line.startsWith('data: ') ? 'data: ' : '';
+                const body = prefix ? line.slice(prefix.length) : line;
+                if (!body.trimStart().startsWith('{')) return line;
+                try {
+                  const parsed = JSON.parse(body) as {
+                    result?: { tools?: { name?: string }[] };
+                  };
+                  if (Array.isArray(parsed.result?.tools))
+                    parsed.result.tools = parsed.result.tools.filter((tool) =>
+                      allowed.has(tool.name ?? ''),
+                    );
+                  return `${prefix}${JSON.stringify(parsed)}`;
+                } catch {
+                  return line;
+                }
+              })
+              .join('\n');
+            if (!res.headersSent) res.setHeader('content-length', Buffer.byteLength(text));
+            return end(text, ...(rest as []));
+          }) as typeof res.end;
+        }
+        if (blockedByAllowlist(body?.method, body?.params?.name))
+          return void res.status(200).json({
+            jsonrpc: '2.0',
+            id: body?.id ?? null,
+            error: {
+              code: -32002,
+              message: `${TOOL_NOT_ALLOWED_CODE}: this instance only allows ${process.env.MCP_TOOL_ALLOWLIST}`,
+            },
+          });
         if (user)
           return void (await scopeToolContext.provider({ tools, user }, () =>
             xmcp.handleRequest(req, res),
           ));
         if (req.headers.authorization) return void res.status(401).json({ error: 'invalid_token' });
-        const body = req.body as { method?: string; params?: { name?: string } } | undefined;
         const sessionId = sessionIdFrom(req.header(SESSION_HEADER));
         if (!sessionId && body?.method === 'initialize')
           res.setHeader(SESSION_HEADER, newSessionId());
