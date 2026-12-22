@@ -21,6 +21,11 @@ import {
 } from '../../api/src/modules/mcp/anonymous';
 import { recordUsage, type WaitUntil } from './usage';
 import { isAllowedOrigin } from '../../api/src/modules/mcp/origin';
+import {
+  TOOL_NOT_ALLOWED_CODE,
+  blockedByAllowlist,
+  toolAllowlist,
+} from '../../api/src/modules/mcp/tool-allowlist';
 import type { Container } from './container';
 
 function buildServer(): McpServer {
@@ -28,7 +33,9 @@ function buildServer(): McpServer {
     { name: 'scopeprofit', version: '1.0.0' },
     { instructions: 'ScopeProfit scope-management tools for professionals.' },
   );
+  const allowed = toolAllowlist();
   for (const tool of TOOLS) {
+    if (allowed && !allowed.has(tool.metadata.name)) continue;
     server.registerTool(
       tool.metadata.name,
       {
@@ -52,6 +59,7 @@ const unauthorized = (resourceMetadataUrl: string, message = 'invalid_token') =>
   });
 
 interface Peeked {
+  id?: string | number;
   method?: string;
   params?: { name?: string; clientInfo?: { name?: string } };
 }
@@ -159,6 +167,24 @@ export async function handleMcp(
       { status: 405, headers: { 'content-type': 'application/json', allow: 'POST' } },
     );
   }
+
+  if (
+    blockedByAllowlist(
+      peeked?.method,
+      peeked?.method === 'tools/call' ? peeked.params?.name : undefined,
+    )
+  )
+    return new Response(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: peeked?.id ?? 0,
+        error: {
+          code: -32002,
+          message: `${TOOL_NOT_ALLOWED_CODE}: this instance only allows ${process.env.MCP_TOOL_ALLOWLIST}`,
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless JSON mode

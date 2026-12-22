@@ -1,0 +1,26 @@
+name = "scopeprofit-demo"
+main = "dist/worker.js"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+workers_dev = true
+
+# Demo instance: same code, its own database and KV, and a tool allowlist that
+# advertises and serves list_projects only.
+
+[vars]
+PUBLIC_API_URL = "https://scopeprofit-demo.franutn23.workers.dev"
+WEB_URL = "https://scopeprofit.vercel.app"
+MCP_RATE_LIMIT_PER_MINUTE = "60"
+MCP_TOOL_ALLOWLIST = "list_projects"
+OWNER_EMAILS = "franciscoperezdeveloper@gmail.com"
+
+[[kv_namespaces]]
+binding = "STORAGE_KV"
+id = "a7f556658a56431db914b5edaf62feb7"
+
+[observability]
+enabled = true
+
+rules = [
+  { type = "CompiledWasm", globs = ["**/*.wasm"] }
+]

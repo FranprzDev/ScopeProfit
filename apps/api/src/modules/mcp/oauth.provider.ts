@@ -21,6 +21,7 @@ import { PrismaService } from '../../prisma.service';
 import { hash, token } from '../../security';
 import { API_KEY_PREFIX, ApiKeysService } from './api-keys.service';
 import { consentPage, signConsent } from './oauth-consent';
+import { toolAllowlist } from './tool-allowlist';
 import { publicApiUrl } from './export-links';
 import { InvalidTargetError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 
@@ -89,10 +90,12 @@ export class ScopeProfitOAuthProvider implements OAuthServerProvider {
       resource: expectedResource,
       exp: Date.now() + 10 * 60_000,
     });
+    const allowed = toolAllowlist();
     consentPage(res, {
       clientName: client.client_name ?? 'MCP client',
       payload,
       redirectUri: params.redirectUri,
+      allowedTools: allowed ? [...allowed] : undefined,
     });
   }
 

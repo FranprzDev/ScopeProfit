@@ -51,7 +51,13 @@ const escape = (value: string) =>
 /** Self-contained consent page: the professional pastes a ScopeProfit API key to approve access. */
 export function consentPage(
   res: Response,
-  input: { clientName: string; payload: string; redirectUri: string; error?: string },
+  input: {
+    clientName: string;
+    payload: string;
+    redirectUri: string;
+    error?: string;
+    allowedTools?: string[];
+  },
 ) {
   let redirectOrigin = '';
   try {
@@ -72,8 +78,13 @@ export function consentPage(
 input,button{font:inherit;width:100%;padding:.6rem;margin-top:.5rem;box-sizing:border-box}
 button{background:#111;color:#fff;border:0;border-radius:.4rem;cursor:pointer}.e{color:#b00020}</style></head>
 <body><h1>Connect ScopeProfit</h1>
-<p><strong>${escape(input.clientName)}</strong> wants to manage your ScopeProfit projects
-(create projects, add client input, edit and approve scope documents).</p>
+<p>${
+    input.allowedTools
+      ? `<strong>${escape(input.clientName)}</strong> wants to connect to your ScopeProfit installation.
+This installation allows only: <code>${input.allowedTools.map(escape).join(', ')}</code>.`
+      : `<strong>${escape(input.clientName)}</strong> wants to manage your ScopeProfit projects
+(create projects, add client input, edit and approve scope documents).`
+  }</p>
 ${input.error ? `<p class="e">${escape(input.error)}</p>` : ''}
 <form method="post" action="/oauth/consent">
 <input type="hidden" name="request" value="${escape(input.payload)}">
