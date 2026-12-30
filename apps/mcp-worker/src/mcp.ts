@@ -205,7 +205,8 @@ export async function handleMcp(
       : {
           tools: container.tools,
           user: ANONYMOUS_PLACEHOLDER,
-          authenticate: () => resolveAnonymousUser(container.db, anonymous),
+          authenticate: () =>
+            resolveAnonymousUser(container.db, anonymous, Date.now(), container.storage),
         };
     const response = (await scopeToolContext.provider(context, () =>
       transport.handleRequest(request),

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createServer, Server } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { AddressInfo } from 'node:net';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1601,6 +1602,7 @@ test(
   'save_quote creates a draft from explicit lines and export_quote guards missing quotes',
   dbOnly,
   async () => {
+    const validUntil = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
     const created = await tools.createProject(owner, { name: 'Explicit lines quote' });
     const saved = (await tools.saveQuote(owner, {
       projectId: created.projectId,
@@ -1611,12 +1613,13 @@ test(
         { name: 'Entrega', percent: 50 },
       ],
       terms: 'Pago a 7 días de cada hito.',
-      validUntil: '2026-12-31',
+      validUntil,
     })) as unknown as Record<string, unknown>;
     assert.equal(saved.status, 'draft');
     assert.equal(saved.currency, 'ARS');
     assert.equal(saved.totalMin, 500);
     assert.equal(saved.totalMax, 800);
+    assert.ok(saved.validUntil);
     assert.equal((saved.milestones as unknown[]).length, 2);
 
     const missing = await tools.createProject(owner, { name: 'No quote yet' });
@@ -1659,6 +1662,10 @@ test('quote validations explain what to fix', dbOnly, async () => {
     }),
     withMessage('INVALID_MILESTONES', /percent or amount, not both/),
   );
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    lines: [{ module: 'CRM', minHours: 5, maxHours: 10 }],
+  });
   await assert.rejects(
     tools.saveQuote(owner, { projectId: created.projectId, validUntil: 'no-es-fecha' }),
     withMessage('INVALID_QUOTE_INPUT', /valid_until is not a valid ISO 8601 date/),
@@ -1668,6 +1675,89 @@ test('quote validations explain what to fix', dbOnly, async () => {
     withMessage('INVALID_QUOTE_INPUT', /valid_until is in the past/),
   );
 });
+
+test('a rejected save_quote does not change the default rate card', dbOnly, async () => {
+  const created = await tools.createProject(owner, { name: 'Rate card atomicity' });
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+    lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+  });
+  const rateCard = () =>
+    db.rateCard.findFirstOrThrow({ where: { ownerId: owner.id, isDefault: true } });
+  assert.equal(Number((await rateCard()).hourlyRate), 100);
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 777, currency: 'USD', marginPercent: 0 },
+      lines: [{ module: 'CRM', minHours: 10, maxHours: 5 }],
+    }),
+    withCode('INVALID_QUOTE_LINE'),
+  );
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 888, currency: 'USD', marginPercent: 0 },
+      milestones: [{ name: 'Anticipo', percent: 40 }],
+    }),
+    withCode('INVALID_MILESTONES'),
+  );
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 999, currency: 'USD', marginPercent: 0 },
+      validUntil: '2020-01-01',
+    }),
+    withCode('INVALID_QUOTE_INPUT'),
+  );
+  const partial = await tools.createProject(owner, { name: 'No partial quote' });
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: partial.projectId,
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 10 }],
+      milestones: [{ name: 'Anticipo', percent: 40 }],
+    }),
+    withCode('INVALID_MILESTONES'),
+  );
+  assert.equal(await db.quote.count({ where: { projectId: partial.projectId } }), 0);
+  const empty = await tools.createProject(owner, { name: 'No estimates rate card' });
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: empty.projectId,
+      rateCard: { hourlyRate: 555, currency: 'USD', marginPercent: 0 },
+      fromEstimates: true,
+    }),
+    withCode('BRIEF_NO_ESTIMATES'),
+  );
+  assert.equal(Number((await rateCard()).hourlyRate), 100);
+});
+
+test(
+  'save_quote prices explicit lines with the rate card passed in the same call',
+  dbOnly,
+  async () => {
+    const created = await tools.createProject(owner, { name: 'Rate card repricing' });
+    const first = (await tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+    })) as unknown as Record<string, unknown>;
+    assert.equal(first.totalMin, 500);
+    assert.equal(first.totalMax, 800);
+    const updated = (await tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 200, currency: 'USD', marginPercent: 10 },
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+    })) as unknown as Record<string, unknown>;
+    const lines = updated.lines as Array<Record<string, unknown>>;
+    assert.equal(lines[0].hourlyRate, 220);
+    assert.equal(updated.totalMin, 1100);
+    assert.equal(updated.totalMax, 1760);
+    const snapshot = updated.rateCardSnapshot as { hourlyRate: number; marginPercent: number };
+    assert.equal(snapshot.hourlyRate, 200);
+    assert.equal(snapshot.marginPercent, 10);
+  },
+);
 
 test('decide_quote and export_quote point to save_quote when no quote exists', dbOnly, async () => {
   const created = await tools.createProject(owner, { name: 'Missing quote guidance' });
@@ -1775,6 +1865,23 @@ test('decide_quote records the client decision once and marks drafts as sent', d
   assert.equal(rejected.status, 'rejected');
 });
 
+test('decide_quote respects the archived project lock', dbOnly, async () => {
+  const created = await tools.createProject(owner, { name: 'Archived quote decision' });
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+    lines: [{ module: 'CRM', minHours: 4, maxHours: 6 }],
+  });
+  await tools.archiveProject(owner, created.projectId);
+  await assert.rejects(
+    tools.decideQuote(owner, { projectId: created.projectId, decision: 'accepted' }),
+    withCode('PROJECT_LOCKED'),
+  );
+  const stored = await db.quote.findUniqueOrThrow({ where: { projectId: created.projectId } });
+  assert.equal(stored.status, 'draft');
+  assert.equal(stored.decidedAt, null);
+});
+
 test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly, async () => {
   const ip = `203.0.113.${runId % 250}`;
   const a = await resolveAnonymousUser(db, { ip, userAgent: 'x', sessionId: 'a'.repeat(32) });
@@ -1810,6 +1917,59 @@ test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly,
   assert.equal(await db.project.count({ where: { ownerId: a.id } }), 0);
   assert.equal(await db.user.count({ where: { id: owner.id } }), 1);
 });
+
+test(
+  'purging an expired anonymous workspace removes its stored files and audit events',
+  dbOnly,
+  async () => {
+    process.env.MCP_ALLOW_HTTP_IMAGE_URLS = 'true';
+    process.env.MCP_ALLOW_PRIVATE_IMAGE_URLS = 'true';
+    try {
+      const ip = `192.0.2.${runId % 250}`;
+      const anon = await resolveAnonymousUser(db, {
+        ip,
+        userAgent: 'purge-test',
+        sessionId: 'd'.repeat(32),
+      });
+      const created = await tools.createProject(anon, { name: 'Anonymous file cleanup' });
+      await tools.addClientInput(anon, {
+        projectId: created.projectId,
+        text: 'El cliente pide una tienda con catálogo.',
+        imageUrls: [`${imageBase}/sketch.png`],
+      });
+      await tools.exportDocument(anon, { projectId: created.projectId, format: 'pdf' });
+      const files = await db.file.findMany({
+        where: { projectId: created.projectId },
+        select: { path: true },
+      });
+      const versions = await db.documentVersion.findMany({
+        where: { document: { projectId: created.projectId } },
+        select: { artifacts: true },
+      });
+      const stored = [
+        ...files.map((file) => file.path),
+        ...versions.flatMap((version) =>
+          Object.values(version.artifacts as Record<string, { path?: string }>).flatMap(
+            (artifact) => (artifact?.path ? [artifact.path] : []),
+          ),
+        ),
+      ];
+      assert.ok(stored.length >= 4, `expected upload and export files, got ${stored.length}`);
+      const root = await storageRoot;
+      for (const path of stored) assert.ok(existsSync(join(root, path)), `${path} missing`);
+      const storage = new StorageService();
+      const later = Date.now() + ANON_TTL_MS + 60_000;
+      assert.ok((await purgeExpiredAnonymous(db, later, storage)) >= 1);
+      assert.equal(await db.project.count({ where: { ownerId: anon.id } }), 0);
+      for (const path of stored)
+        assert.equal(existsSync(join(root, path)), false, `${path} left on disk`);
+      assert.equal(await db.auditEvent.count({ where: { projectId: created.projectId } }), 0);
+    } finally {
+      delete process.env.MCP_ALLOW_HTTP_IMAGE_URLS;
+      delete process.env.MCP_ALLOW_PRIVATE_IMAGE_URLS;
+    }
+  },
+);
 
 test('anonymous session ids are only accepted in the server-issued format', () => {
   assert.equal(sessionIdFrom('a'.repeat(32)), 'a'.repeat(32));

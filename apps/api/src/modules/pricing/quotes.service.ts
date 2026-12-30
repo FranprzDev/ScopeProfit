@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   Prisma,
+  ProjectStatus,
   Quote as QuoteRow,
   QuoteLine as QuoteLineRow,
   QuoteMilestone as QuoteMilestoneRow,
@@ -51,6 +52,25 @@ export interface PatchQuoteInput {
   lines?: unknown;
   milestones?: unknown;
 }
+
+interface QuoteRateCardOverride {
+  id: string;
+  label: string;
+  hourlyRate: number;
+  marginPercent: number;
+  currency: string;
+  isDefault: boolean;
+}
+
+const rateCardSnapshot = (card: QuoteRateCardOverride): Prisma.InputJsonValue => ({
+  id: card.id,
+  label: card.label,
+  hourlyRate: card.hourlyRate,
+  marginPercent: card.marginPercent,
+  currency: card.currency,
+  isDefault: card.isDefault,
+  capturedAt: new Date().toISOString(),
+});
 
 const quoteInclude = () => ({
   lines: { orderBy: { position: 'asc' as const } },
@@ -231,7 +251,12 @@ export class QuotesService {
     return toQuoteDto(quote);
   }
 
-  async patch(user: User, projectId: string, input: PatchQuoteInput): Promise<PopulatedQuote> {
+  async patch(
+    user: User,
+    projectId: string,
+    input: PatchQuoteInput,
+    rateCardOverride?: QuoteRateCardOverride,
+  ): Promise<PopulatedQuote> {
     await this.authorize(user, projectId);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
@@ -262,13 +287,15 @@ export class QuotesService {
         const current = await tx.quote.findUniqueOrThrow({ where: { id: quote.id } });
         assertDraftQuote(current.status);
         if (input.lines !== undefined) {
-          const rateCard = parseRateCardSnapshot(current.rateCardSnapshot);
+          const rateCard = rateCardOverride ?? parseRateCardSnapshot(current.rateCardSnapshot);
           if (!rateCard) fail('RATE_CARD_REQUIRED', 400);
           const totals = computeQuoteTotals(validateQuoteLines(input.lines), rateCard);
+          data.currency = totals.currency;
           data.subtotalMin = totals.subtotalMin;
           data.subtotalMax = totals.subtotalMax;
           data.totalMin = totals.totalMin;
           data.totalMax = totals.totalMax;
+          if (rateCardOverride) data.rateCardSnapshot = rateCardSnapshot(rateCardOverride);
           await tx.quoteLine.deleteMany({ where: { quoteId: current.id } });
           await tx.quoteLine.createMany({
             data: totals.lines.map((line, position) => ({
@@ -307,7 +334,8 @@ export class QuotesService {
   }
 
   async send(user: User, projectId: string): Promise<PopulatedQuote> {
-    await this.authorize(user, projectId);
+    const project = await this.authorize(user, projectId);
+    this.assertEditable(project);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
       include: quoteInclude(),
@@ -345,7 +373,8 @@ export class QuotesService {
     projectId: string,
     decision: QuoteDecision,
   ): Promise<PopulatedQuote> {
-    await this.authorize(user, projectId);
+    const project = await this.authorize(user, projectId);
+    this.assertEditable(project);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
       include: quoteInclude(),
@@ -459,13 +488,35 @@ export class QuotesService {
       where: { projectId },
       select: { status: true },
     });
-    // Reject non-draft quotes before any write (including the rate-card upsert).
+    // Reject non-draft quotes and invalid inputs before any write (including the rate-card upsert).
     if (existing) assertDraftQuote(existing.status);
+    if (!existing && !input.fromEstimates && input.lines === undefined)
+      fail('QUOTE_NOT_FOUND', 400, 'No quote exists yet; pass from_estimates or lines');
+    if (input.lines !== undefined) validateQuoteLines(input.lines);
+    if (input.milestones !== undefined) validateQuoteMilestones(input.milestones);
+    if (input.validUntil !== undefined) parseValidUntil(input.validUntil);
+    if (input.fromEstimates) {
+      const brief = await this.db.brief.findUnique({
+        where: { projectId },
+        select: { data: true },
+      });
+      if (!brief) fail('BRIEF_NO_ESTIMATES', 400);
+      const estimates = validateBrief(brief.data).estimates;
+      if (!estimates.length) fail('BRIEF_NO_ESTIMATES', 400);
+      validateQuoteLines(
+        estimates.map((estimate) => ({
+          module: estimate.module,
+          minHours: estimate.minHours,
+          maxHours: estimate.maxHours,
+        })),
+      );
+    }
+    let updatedCard: QuoteRateCardOverride | undefined;
     if (input.rateCard) {
       const currentDefault = await this.db.rateCard.findFirst({
         where: { ownerId: user.id, isDefault: true },
       });
-      await this.rateCards.upsert(user, {
+      updatedCard = await this.rateCards.upsert(user, {
         label: currentDefault?.label ?? 'Default',
         hourlyRate: input.rateCard.hourlyRate,
         currency: input.rateCard.currency,
@@ -490,13 +541,20 @@ export class QuotesService {
       input.terms !== undefined ||
       input.validUntil !== undefined;
     if (hasFieldUpdates)
-      return this.patch(user, projectId, {
-        terms: input.terms,
-        validUntil: input.validUntil,
-        // from_estimates already (re)built the lines from the brief.
-        lines: input.fromEstimates ? undefined : input.lines,
-        milestones: input.milestones,
-      });
+      return this.patch(
+        user,
+        projectId,
+        {
+          terms: input.terms,
+          validUntil: input.validUntil,
+          // from_estimates already (re)built the lines from the brief.
+          lines: input.fromEstimates ? undefined : input.lines,
+          milestones: input.milestones,
+        },
+        existing && updatedCard && input.lines !== undefined && !input.fromEstimates
+          ? updatedCard
+          : undefined,
+      );
     return quote;
   }
 
@@ -554,6 +612,11 @@ export class QuotesService {
       return quote;
     });
     return toQuoteDto(created);
+  }
+
+  private assertEditable(project: { status: ProjectStatus }) {
+    if (project.status === ProjectStatus.archived || project.status === ProjectStatus.delivered)
+      fail('PROJECT_LOCKED', 409, `Project is ${project.status} and can no longer be edited`);
   }
 
   private async findRateCard(user: User, rateCardId?: string) {

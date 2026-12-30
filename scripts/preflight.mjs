@@ -13,6 +13,7 @@ if (process.argv.includes('--generate-secrets')) {
 if (existsSync('.env')) process.loadEnvFile('.env');
 const mcpOnly = process.argv.includes('--mcp-only');
 const required = [
+  'DATABASE_URL',
   'POSTGRES_PASSWORD',
   'WEB_URL',
   'PUBLIC_API_URL',
@@ -34,6 +35,17 @@ try {
     );
 } catch {
   errors.push('PUBLIC_API_URL: invalid URL');
+}
+if (process.env.DATABASE_URL && !/replace-with|example\.com/.test(process.env.DATABASE_URL)) {
+  try {
+    const databaseUrl = new URL(process.env.DATABASE_URL);
+    if (!['postgresql:', 'postgres:'].includes(databaseUrl.protocol))
+      errors.push('DATABASE_URL: expected a postgresql:// connection string');
+    else if (!databaseUrl.hostname || databaseUrl.pathname.length <= 1)
+      errors.push('DATABASE_URL: expected a host and database name');
+  } catch {
+    errors.push('DATABASE_URL: invalid URL');
+  }
 }
 if (
   /^(1|true)$/i.test(process.env.MCP_ALLOW_PRIVATE_IMAGE_URLS || '') ||

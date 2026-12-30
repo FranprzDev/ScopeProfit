@@ -19,6 +19,7 @@ import { RateCardsService } from '../../api/src/modules/pricing/rate-cards.servi
 import { ApiKeysService } from '../../api/src/modules/mcp/api-keys.service';
 import { ScopeToolsService } from '../../api/src/modules/mcp/scope-tools.service';
 import { ScopeProfitOAuthProvider } from '../../api/src/modules/mcp/oauth.provider';
+import type { AnonymousStorage } from '../../api/src/modules/mcp/anonymous';
 
 export interface WorkerEnv {
   DATABASE_URL: string;
@@ -37,6 +38,7 @@ export interface Container {
   keys: ApiKeysService;
   documents: DocumentsService;
   quotes: QuotesService;
+  storage: AnonymousStorage;
 }
 
 export function getContainer(env: WorkerEnv): Container {
@@ -62,5 +64,5 @@ export function getContainer(env: WorkerEnv): Container {
     quotes,
   );
   const provider = new ScopeProfitOAuthProvider(db, keys);
-  return { db, tools, provider, keys, documents, quotes };
+  return { db, tools, provider, keys, documents, quotes, storage: storage as AnonymousStorage };
 }

@@ -41,8 +41,39 @@ export const ANONYMOUS_PLACEHOLDER = {
   createdAt: new Date(0),
 } as unknown as User;
 
+export type AnonymousStorage = { remove(path: string): Promise<unknown> };
+
+async function storedPaths(db: PrismaService, projectIds: string[]): Promise<string[]> {
+  if (!projectIds.length) return [];
+  const [files, versions] = await Promise.all([
+    db.file.findMany({ where: { projectId: { in: projectIds } }, select: { path: true } }),
+    db.documentVersion.findMany({
+      where: { document: { projectId: { in: projectIds } } },
+      select: { artifacts: true },
+    }),
+  ]);
+  const paths = new Set(files.map((file) => file.path));
+  for (const version of versions) {
+    if (
+      !version.artifacts ||
+      typeof version.artifacts !== 'object' ||
+      Array.isArray(version.artifacts)
+    )
+      continue;
+    for (const artifact of Object.values(version.artifacts as Record<string, unknown>)) {
+      const path = (artifact as { path?: unknown } | null)?.path;
+      if (typeof path === 'string' && path) paths.add(path);
+    }
+  }
+  return [...paths];
+}
+
 /** Deletes expired anonymous users with everything they own. Never throws. */
-export async function purgeExpiredAnonymous(db: PrismaService, now = Date.now()) {
+export async function purgeExpiredAnonymous(
+  db: PrismaService,
+  now = Date.now(),
+  storage?: AnonymousStorage,
+) {
   const where = {
     email: { endsWith: `@${ANON_DOMAIN}` },
     createdAt: { lt: new Date(now - ANON_TTL_MS) },
@@ -52,9 +83,16 @@ export async function purgeExpiredAnonymous(db: PrismaService, now = Date.now())
       (u) => u.id,
     );
     if (!ids.length) return 0;
+    const projectIds = (
+      await db.project.findMany({ where: { ownerId: { in: ids } }, select: { id: true } })
+    ).map((project) => project.id);
+    const paths = storage ? await storedPaths(db, projectIds) : [];
+    if (projectIds.length)
+      await db.auditEvent.deleteMany({ where: { projectId: { in: projectIds } } });
     await db.rateCard.deleteMany({ where: { ownerId: { in: ids } } });
     await db.project.deleteMany({ where: { ownerId: { in: ids } } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
+    if (storage) await Promise.allSettled(paths.map((path) => storage.remove(path)));
     return ids.length;
   } catch {
     return 0;
@@ -73,13 +111,14 @@ export async function resolveAnonymousUser(
   db: PrismaService,
   req: AnonymousRequest,
   now = Date.now(),
+  storage?: AnonymousStorage,
 ): Promise<User> {
   const sessionId = req.sessionId ?? sha(`${req.ip}|${req.userAgent}`).slice(0, 32);
   const email = anonymousEmail(req.ip, sessionId);
-  if (Math.random() < 0.05) await purgeExpiredAnonymous(db, now);
+  if (Math.random() < 0.05) await purgeExpiredAnonymous(db, now, storage);
   let user = await db.user.findUnique({ where: { email } });
   if (user && now - user.createdAt.getTime() > ANON_TTL_MS) {
-    await purgeExpiredAnonymous(db, now);
+    await purgeExpiredAnonymous(db, now, storage);
     user = await db.user.findUnique({ where: { email } });
   }
   if (!user) {

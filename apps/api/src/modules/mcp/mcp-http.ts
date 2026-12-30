@@ -10,6 +10,7 @@ import {
 import { redirectUriMatches } from '@modelcontextprotocol/sdk/server/auth/handlers/authorize.js';
 import { requireBearerAuth } from '@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js';
 import { PrismaService } from '../../prisma.service';
+import { StorageService } from '../storage/storage.service';
 import { ApiKeysService } from './api-keys.service';
 import { MCP_SCOPE, McpPrincipal, ScopeProfitOAuthProvider } from './oauth.provider';
 import { consentPage, verifyConsent } from './oauth-consent';
@@ -47,6 +48,7 @@ export function isMcpRoute(path: string) {
  */
 export function mountMcp(app: INestApplication) {
   const db = app.get(PrismaService);
+  const storage = app.get(StorageService);
   const keys = app.get(ApiKeysService);
   const tools = app.get(ScopeToolsService);
   const provider = new ScopeProfitOAuthProvider(db, keys);
@@ -241,7 +243,7 @@ export function mountMcp(app: INestApplication) {
           {
             tools,
             user: ANONYMOUS_PLACEHOLDER,
-            authenticate: () => resolveAnonymousUser(db, request),
+            authenticate: () => resolveAnonymousUser(db, request, Date.now(), storage),
           },
           () => xmcp.handleRequest(req, res),
         );
