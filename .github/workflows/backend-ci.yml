@@ -8,6 +8,7 @@ on:
         'packages/contracts/**',
         'package.json',
         '.prettierrc.json',
+        '.prettierignore',
         'pnpm-lock.yaml',
         'pnpm-workspace.yaml',
         'docker-compose*.yml',
@@ -15,6 +16,9 @@ on:
         'README.md',
         'CONTRIBUTING.md',
         'SECURITY.md',
+        'CODE_OF_CONDUCT.md',
+        'AGENTS.md',
+        'docs/**',
         '.github/workflows/backend-ci.yml',
         '.dockerignore',
       ]
@@ -27,6 +31,7 @@ on:
         'packages/contracts/**',
         'package.json',
         '.prettierrc.json',
+        '.prettierignore',
         'pnpm-lock.yaml',
         'pnpm-workspace.yaml',
         'docker-compose*.yml',
@@ -34,17 +39,48 @@ on:
         'README.md',
         'CONTRIBUTING.md',
         'SECURITY.md',
+        'CODE_OF_CONDUCT.md',
+        'AGENTS.md',
+        'docs/**',
         '.github/workflows/backend-ci.yml',
         '.dockerignore',
       ]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: backend-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  backend:
+  quality:
+    name: Format, docs, lint and typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run docs:check
+      - run: pnpm --filter @scopeprofit/contracts run build
+      - run: pnpm --filter @scopeprofit/contracts run lint
+      - run: pnpm --filter @scopeprofit/api run lint
+      - run: pnpm --filter @scopeprofit/api run typecheck
+      - run: pnpm --filter @scopeprofit/mcp-worker run lint
+      - run: pnpm --filter @scopeprofit/mcp-worker run typecheck
+  backend:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -61,6 +97,8 @@ jobs:
       NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -68,19 +106,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run format:check
-      - run: pnpm run docs:check
       - run: pnpm --filter @scopeprofit/contracts run build
       - run: pnpm run db:migrate
-      - run: pnpm --filter @scopeprofit/api run lint
-      - run: pnpm --filter @scopeprofit/api run typecheck
       - run: pnpm --filter @scopeprofit/api run test:unit
       - run: pnpm --filter @scopeprofit/api run test:integration
       - run: pnpm --filter @scopeprofit/api run test:mcp
       - run: pnpm --filter @scopeprofit/api run test:e2e
-      - run: pnpm --filter @scopeprofit/api run build
-      - run: pnpm --filter @scopeprofit/mcp-worker run typecheck
       - run: pnpm --filter @scopeprofit/mcp-worker run build
       - run: pnpm --filter @scopeprofit/mcp-worker run test
       - uses: docker/setup-buildx-action@v3
