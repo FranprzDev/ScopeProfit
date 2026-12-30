@@ -1602,6 +1602,7 @@ test(
   'save_quote creates a draft from explicit lines and export_quote guards missing quotes',
   dbOnly,
   async () => {
+    const validUntil = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
     const created = await tools.createProject(owner, { name: 'Explicit lines quote' });
     const saved = (await tools.saveQuote(owner, {
       projectId: created.projectId,
@@ -1612,12 +1613,13 @@ test(
         { name: 'Entrega', percent: 50 },
       ],
       terms: 'Pago a 7 días de cada hito.',
-      validUntil: '2026-12-31',
+      validUntil,
     })) as unknown as Record<string, unknown>;
     assert.equal(saved.status, 'draft');
     assert.equal(saved.currency, 'ARS');
     assert.equal(saved.totalMin, 500);
     assert.equal(saved.totalMax, 800);
+    assert.ok(saved.validUntil);
     assert.equal((saved.milestones as unknown[]).length, 2);
 
     const missing = await tools.createProject(owner, { name: 'No quote yet' });
