@@ -12,6 +12,9 @@ on:
         'pnpm-workspace.yaml',
         'docker-compose*.yml',
         'scripts/**',
+        'README.md',
+        'CONTRIBUTING.md',
+        'SECURITY.md',
         '.github/workflows/backend-ci.yml',
         '.dockerignore',
       ]
@@ -28,6 +31,9 @@ on:
         'pnpm-workspace.yaml',
         'docker-compose*.yml',
         'scripts/**',
+        'README.md',
+        'CONTRIBUTING.md',
+        'SECURITY.md',
         '.github/workflows/backend-ci.yml',
         '.dockerignore',
       ]
@@ -64,6 +70,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run format:check
+      - run: pnpm run docs:check
       - run: pnpm --filter @scopeprofit/contracts run build
       - run: pnpm run db:migrate
       - run: pnpm --filter @scopeprofit/api run lint
