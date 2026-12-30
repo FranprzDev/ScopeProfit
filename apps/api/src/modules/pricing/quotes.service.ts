@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   Prisma,
+  ProjectStatus,
   Quote as QuoteRow,
   QuoteLine as QuoteLineRow,
   QuoteMilestone as QuoteMilestoneRow,
@@ -333,7 +334,8 @@ export class QuotesService {
   }
 
   async send(user: User, projectId: string): Promise<PopulatedQuote> {
-    await this.authorize(user, projectId);
+    const project = await this.authorize(user, projectId);
+    this.assertEditable(project);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
       include: quoteInclude(),
@@ -371,7 +373,8 @@ export class QuotesService {
     projectId: string,
     decision: QuoteDecision,
   ): Promise<PopulatedQuote> {
-    await this.authorize(user, projectId);
+    const project = await this.authorize(user, projectId);
+    this.assertEditable(project);
     const quote = await this.db.quote.findUnique({
       where: { projectId },
       include: quoteInclude(),
@@ -609,6 +612,11 @@ export class QuotesService {
       return quote;
     });
     return toQuoteDto(created);
+  }
+
+  private assertEditable(project: { status: ProjectStatus }) {
+    if (project.status === ProjectStatus.archived || project.status === ProjectStatus.delivered)
+      fail('PROJECT_LOCKED', 409, `Project is ${project.status} and can no longer be edited`);
   }
 
   private async findRateCard(user: User, rateCardId?: string) {

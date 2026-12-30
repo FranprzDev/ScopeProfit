@@ -1862,6 +1862,23 @@ test('decide_quote records the client decision once and marks drafts as sent', d
   assert.equal(rejected.status, 'rejected');
 });
 
+test('decide_quote respects the archived project lock', dbOnly, async () => {
+  const created = await tools.createProject(owner, { name: 'Archived quote decision' });
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+    lines: [{ module: 'CRM', minHours: 4, maxHours: 6 }],
+  });
+  await tools.archiveProject(owner, created.projectId);
+  await assert.rejects(
+    tools.decideQuote(owner, { projectId: created.projectId, decision: 'accepted' }),
+    withCode('PROJECT_LOCKED'),
+  );
+  const stored = await db.quote.findUniqueOrThrow({ where: { projectId: created.projectId } });
+  assert.equal(stored.status, 'draft');
+  assert.equal(stored.decidedAt, null);
+});
+
 test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly, async () => {
   const ip = `203.0.113.${runId % 250}`;
   const a = await resolveAnonymousUser(db, { ip, userAgent: 'x', sessionId: 'a'.repeat(32) });
