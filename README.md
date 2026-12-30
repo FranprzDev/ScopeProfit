@@ -115,3 +115,6 @@ pnpm run production:preflight
 - `docs/technical-plan.md` — original v1 technical plan (historical; the web client it describes was removed)
 - `docs/production-launch-checklist.md` — production checklist
 - `docs/production-runbook.md` — current production topology, secrets rotation, backups and live validation (`scripts/smoke-production.mjs`)
+- [CONTRIBUTING.md](CONTRIBUTING.md) — local setup, required checks and pull request guidelines
+- [SECURITY.md](SECURITY.md) — how to report a vulnerability privately and what is in scope
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations
