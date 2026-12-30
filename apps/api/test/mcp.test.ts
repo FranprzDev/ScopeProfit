@@ -1659,6 +1659,10 @@ test('quote validations explain what to fix', dbOnly, async () => {
     }),
     withMessage('INVALID_MILESTONES', /percent or amount, not both/),
   );
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    lines: [{ module: 'CRM', minHours: 5, maxHours: 10 }],
+  });
   await assert.rejects(
     tools.saveQuote(owner, { projectId: created.projectId, validUntil: 'no-es-fecha' }),
     withMessage('INVALID_QUOTE_INPUT', /valid_until is not a valid ISO 8601 date/),
@@ -1668,6 +1672,89 @@ test('quote validations explain what to fix', dbOnly, async () => {
     withMessage('INVALID_QUOTE_INPUT', /valid_until is in the past/),
   );
 });
+
+test('a rejected save_quote does not change the default rate card', dbOnly, async () => {
+  const created = await tools.createProject(owner, { name: 'Rate card atomicity' });
+  await tools.saveQuote(owner, {
+    projectId: created.projectId,
+    rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+    lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+  });
+  const rateCard = () =>
+    db.rateCard.findFirstOrThrow({ where: { ownerId: owner.id, isDefault: true } });
+  assert.equal(Number((await rateCard()).hourlyRate), 100);
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 777, currency: 'USD', marginPercent: 0 },
+      lines: [{ module: 'CRM', minHours: 10, maxHours: 5 }],
+    }),
+    withCode('INVALID_QUOTE_LINE'),
+  );
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 888, currency: 'USD', marginPercent: 0 },
+      milestones: [{ name: 'Anticipo', percent: 40 }],
+    }),
+    withCode('INVALID_MILESTONES'),
+  );
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 999, currency: 'USD', marginPercent: 0 },
+      validUntil: '2020-01-01',
+    }),
+    withCode('INVALID_QUOTE_INPUT'),
+  );
+  const partial = await tools.createProject(owner, { name: 'No partial quote' });
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: partial.projectId,
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 10 }],
+      milestones: [{ name: 'Anticipo', percent: 40 }],
+    }),
+    withCode('INVALID_MILESTONES'),
+  );
+  assert.equal(await db.quote.count({ where: { projectId: partial.projectId } }), 0);
+  const empty = await tools.createProject(owner, { name: 'No estimates rate card' });
+  await assert.rejects(
+    tools.saveQuote(owner, {
+      projectId: empty.projectId,
+      rateCard: { hourlyRate: 555, currency: 'USD', marginPercent: 0 },
+      fromEstimates: true,
+    }),
+    withCode('BRIEF_NO_ESTIMATES'),
+  );
+  assert.equal(Number((await rateCard()).hourlyRate), 100);
+});
+
+test(
+  'save_quote prices explicit lines with the rate card passed in the same call',
+  dbOnly,
+  async () => {
+    const created = await tools.createProject(owner, { name: 'Rate card repricing' });
+    const first = (await tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 100, currency: 'USD', marginPercent: 0 },
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+    })) as unknown as Record<string, unknown>;
+    assert.equal(first.totalMin, 500);
+    assert.equal(first.totalMax, 800);
+    const updated = (await tools.saveQuote(owner, {
+      projectId: created.projectId,
+      rateCard: { hourlyRate: 200, currency: 'USD', marginPercent: 10 },
+      lines: [{ module: 'CRM', minHours: 5, maxHours: 8 }],
+    })) as unknown as Record<string, unknown>;
+    const lines = updated.lines as Array<Record<string, unknown>>;
+    assert.equal(lines[0].hourlyRate, 220);
+    assert.equal(updated.totalMin, 1100);
+    assert.equal(updated.totalMax, 1760);
+    const snapshot = updated.rateCardSnapshot as { hourlyRate: number; marginPercent: number };
+    assert.equal(snapshot.hourlyRate, 200);
+    assert.equal(snapshot.marginPercent, 10);
+  },
+);
 
 test('decide_quote and export_quote point to save_quote when no quote exists', dbOnly, async () => {
   const created = await tools.createProject(owner, { name: 'Missing quote guidance' });
