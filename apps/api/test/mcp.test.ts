@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createServer, Server } from 'node:http';
 import { createHmac } from 'node:crypto';
 import { AddressInfo } from 'node:net';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1914,6 +1915,59 @@ test('anonymous sessions get isolated throwaway workspaces that expire', dbOnly,
   assert.equal(await db.project.count({ where: { ownerId: a.id } }), 0);
   assert.equal(await db.user.count({ where: { id: owner.id } }), 1);
 });
+
+test(
+  'purging an expired anonymous workspace removes its stored files and audit events',
+  dbOnly,
+  async () => {
+    process.env.MCP_ALLOW_HTTP_IMAGE_URLS = 'true';
+    process.env.MCP_ALLOW_PRIVATE_IMAGE_URLS = 'true';
+    try {
+      const ip = `192.0.2.${runId % 250}`;
+      const anon = await resolveAnonymousUser(db, {
+        ip,
+        userAgent: 'purge-test',
+        sessionId: 'd'.repeat(32),
+      });
+      const created = await tools.createProject(anon, { name: 'Anonymous file cleanup' });
+      await tools.addClientInput(anon, {
+        projectId: created.projectId,
+        text: 'El cliente pide una tienda con catálogo.',
+        imageUrls: [`${imageBase}/sketch.png`],
+      });
+      await tools.exportDocument(anon, { projectId: created.projectId, format: 'pdf' });
+      const files = await db.file.findMany({
+        where: { projectId: created.projectId },
+        select: { path: true },
+      });
+      const versions = await db.documentVersion.findMany({
+        where: { document: { projectId: created.projectId } },
+        select: { artifacts: true },
+      });
+      const stored = [
+        ...files.map((file) => file.path),
+        ...versions.flatMap((version) =>
+          Object.values(version.artifacts as Record<string, { path?: string }>).flatMap(
+            (artifact) => (artifact?.path ? [artifact.path] : []),
+          ),
+        ),
+      ];
+      assert.ok(stored.length >= 4, `expected upload and export files, got ${stored.length}`);
+      const root = await storageRoot;
+      for (const path of stored) assert.ok(existsSync(join(root, path)), `${path} missing`);
+      const storage = new StorageService();
+      const later = Date.now() + ANON_TTL_MS + 60_000;
+      assert.ok((await purgeExpiredAnonymous(db, later, storage)) >= 1);
+      assert.equal(await db.project.count({ where: { ownerId: anon.id } }), 0);
+      for (const path of stored)
+        assert.equal(existsSync(join(root, path)), false, `${path} left on disk`);
+      assert.equal(await db.auditEvent.count({ where: { projectId: created.projectId } }), 0);
+    } finally {
+      delete process.env.MCP_ALLOW_HTTP_IMAGE_URLS;
+      delete process.env.MCP_ALLOW_PRIVATE_IMAGE_URLS;
+    }
+  },
+);
 
 test('anonymous session ids are only accepted in the server-issued format', () => {
   assert.equal(sessionIdFrom('a'.repeat(32)), 'a'.repeat(32));
