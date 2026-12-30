@@ -461,3 +461,26 @@ test('OAuth defaults omitted scope and rejects unsupported permissions', dbOnly,
     'invalid_scope',
   );
 });
+
+test(
+  'an oversized MCP request body returns 413 with a JSON error code instead of 500',
+  dbOnly,
+  async () => {
+    const response = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'ping',
+        params: { text: 'x'.repeat(2 * 1024 * 1024) },
+      }),
+    });
+    assert.equal(response.status, 413);
+    const body = (await response.json()) as { error?: { code?: string } };
+    assert.equal(body.error?.code, 'PAYLOAD_TOO_LARGE');
+  },
+);

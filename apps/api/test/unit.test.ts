@@ -7,6 +7,7 @@ import { MaintenanceStatus, Prisma, QuoteStatus } from '@prisma/client';
 import { encrypt, decrypt, hash, secureEqual, isAuthorizedProfessional } from '../src/security';
 import { isAllowedOrigin } from '../src/modules/mcp/origin';
 import { toolError } from '../src/modules/mcp/tool-contracts';
+import { ApiErrorHandler } from '../src/api-error-handler';
 import {
   validateBrief,
   validateBriefForSave,
@@ -814,4 +815,52 @@ test('loopback origins are allowed for local MCP tooling, other origins are not'
   assert.equal(isAllowedOrigin('https://localhost.evil.example', issuer, web), false);
   assert.equal(isAllowedOrigin('file://localhost/x', issuer, web), false);
   assert.equal(isAllowedOrigin('not a url', issuer, web), false);
+});
+
+test('the API error handler maps body-parser and throttler failures to retryable codes', () => {
+  const respond = (error: unknown) => {
+    const response = {
+      statusCode: 0,
+      body: undefined as unknown,
+      getHeader: () => undefined,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body: unknown) {
+        this.body = body;
+        return this;
+      },
+    };
+    const host = {
+      switchToHttp: () => ({
+        getRequest: () => ({ method: 'POST' }),
+        getResponse: () => response,
+      }),
+    } as unknown as Parameters<ApiErrorHandler['catch']>[1];
+    new ApiErrorHandler().catch(error, host);
+    return {
+      status: response.statusCode,
+      body: response.body as { error: { code: string; message: string } },
+    };
+  };
+  const tooLarge = respond({
+    status: 413,
+    statusCode: 413,
+    type: 'entity.too.large',
+    message: 'request entity too large',
+  });
+  assert.equal(tooLarge.status, 413);
+  assert.equal(tooLarge.body.error.code, 'PAYLOAD_TOO_LARGE');
+  assert.match(tooLarge.body.error.message, /too large/i);
+  const throttled = respond(new HttpException('ThrottlerException: Too Many Requests', 429));
+  assert.equal(throttled.status, 429);
+  assert.equal(throttled.body.error.code, 'RATE_LIMITED');
+  assert.match(throttled.body.error.message, /too many requests/i);
+  const expired = respond(
+    new HttpException({ code: 'EXPORT_LINK_EXPIRED', message: 'Expired' }, 410),
+  );
+  assert.equal(expired.status, 410);
+  assert.equal(expired.body.error.code, 'EXPORT_LINK_EXPIRED');
+  assert.equal(expired.body.error.message, 'Expired');
 });
