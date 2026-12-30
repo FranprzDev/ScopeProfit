@@ -5,7 +5,7 @@
   "scripts": {
     "build": "prisma generate && xmcp build && tsc -p tsconfig.json",
     "typecheck": "prisma generate && xmcp build && tsrs -p tsconfig.json --noEmit",
-    "lint": "eslint src test",
+    "lint": "eslint src test --max-warnings=0",
     "start": "node dist/src/main.js",
     "dev": "prisma generate && xmcp build && tsc-watch -p tsconfig.json --onSuccess \"node dist/src/main.js\"",
     "test": "pnpm run test:unit && pnpm run test:integration && pnpm run test:mcp && pnpm run test:e2e",

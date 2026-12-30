@@ -22,14 +22,16 @@ pnpm --filter @scopeprofit/contracts run build
 pnpm run db:migrate
 ```
 
-Use a disposable database for the checks below. Never point local tests at production data or a shared database.
+Use a disposable database for the checks below. Never point local tests at production data or a shared database. `pnpm install` also installs a Husky `pre-commit` hook that formats staged files with Prettier and lints them with ESLint for the workspace they belong to.
 
 ## Checks before opening a pull request
 
 Run the checks that match the packages you touched:
 
 ```bash
-pnpm run format:check
+pnpm run check
+pnpm --filter @scopeprofit/contracts run build
+pnpm --filter @scopeprofit/contracts run lint
 pnpm --filter @scopeprofit/api run lint
 pnpm --filter @scopeprofit/api run typecheck
 pnpm --filter @scopeprofit/api run test:unit
@@ -41,11 +43,13 @@ pnpm --filter @scopeprofit/landing run typecheck
 pnpm --filter @scopeprofit/landing run test:unit
 pnpm --filter @scopeprofit/landing run build
 pnpm --filter @scopeprofit/landing run test:smoke
+pnpm --filter @scopeprofit/mcp-worker run lint
 pnpm --filter @scopeprofit/mcp-worker run typecheck
 pnpm --filter @scopeprofit/mcp-worker run build
 pnpm --filter @scopeprofit/mcp-worker run test
-pnpm run docs:check
 ```
+
+`pnpm run check` runs `format:check`, `docs:check`, `lint` and `typecheck` across the workspace. The two CI pipelines run the same checks in a fast `quality` job before the slower test job.
 
 The integration, MCP and end-to-end tests need `DATABASE_URL` pointing at a disposable PostgreSQL database; when it is missing they are skipped. They use only local fakes and loopback servers: do not call paid AI providers or scan third-party deployments while reviewing. Look at the rendered PDF, DOCX or DOCX-wrapped quote output when you change document rendering.
 

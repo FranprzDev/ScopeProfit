@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "lint": "eslint src test --max-warnings=0",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "tsx --test test/*.test.ts",
     "deploy": "pnpm run build && wrangler deploy",
@@ -25,9 +26,11 @@
     "@types/node": "^24.0.0",
     "@types/pdfkit": "^0.17.4",
     "esbuild": "^0.25.0",
-    "tsx": "^4.20.6",
+    "eslint": "^9.39.5",
     "tsrs": "0.25.0-ts7.1.0-beta",
+    "tsx": "^4.20.6",
     "typescript": "^5.9.0",
+    "typescript-eslint": "^8.69.0",
     "wrangler": "^4.40.0"
   }
 }

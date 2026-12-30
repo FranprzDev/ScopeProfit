@@ -7,7 +7,7 @@
     "dev:direct": "next dev -p 3000 --hostname 0.0.0.0",
     "build": "next build",
     "start": "next start -p 3000 --hostname 0.0.0.0",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "typecheck": "tsrs --noEmit",
     "test": "pnpm run test:unit && pnpm run build && pnpm run test:smoke",
     "test:unit": "tsx --test test/tool-finder.test.ts test/content.test.ts",

@@ -12,6 +12,8 @@
     "build": "pnpm --filter @scopeprofit/contracts run build && pnpm --filter @scopeprofit/api run build && pnpm --filter @scopeprofit/landing run build",
     "lint": "pnpm -r --if-present run lint",
     "typecheck": "pnpm -r --if-present run typecheck",
+    "check": "pnpm run format:check && pnpm run docs:check && pnpm run lint && pnpm run typecheck",
+    "prepare": "husky || true",
     "test": "pnpm -r --if-present run test",
     "test:coverage": "pnpm -r --if-present run test:coverage",
     "coverage:summary": "node scripts/coverage-summary.mjs landing=apps/landing/coverage/lcov.info",
@@ -19,13 +21,15 @@
     "smoke": "bash scripts/smoke.sh",
     "production:preflight": "node scripts/preflight.mjs",
     "docs:check": "node scripts/verify-docs.mjs",
-    "format": "prettier --write \"apps/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"packages/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"scripts/**/*.{js,mjs,ts,json,yml,yaml}\" \"docs/**/*.md\" \"README.md\" \"CONTRIBUTING.md\" \"SECURITY.md\" \".github/**/*.{yml,yaml}\" \"docker-compose*.yml\"",
-    "format:check": "prettier --check \"apps/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"packages/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"scripts/**/*.{js,mjs,ts,json,yml,yaml}\" \"docs/**/*.md\" \"README.md\" \"CONTRIBUTING.md\" \"SECURITY.md\" \".github/**/*.{yml,yaml}\" \"docker-compose*.yml\""
+    "format": "prettier --write \"apps/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"packages/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"scripts/**/*.{js,mjs,ts,json,yml,yaml}\" \"docs/**/*.md\" \"*.mjs\" \"README.md\" \"CONTRIBUTING.md\" \"SECURITY.md\" \".github/**/*.{yml,yaml}\" \"docker-compose*.yml\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"packages/**/*.{ts,tsx,mjs,json,md,yml,yaml}\" \"scripts/**/*.{js,mjs,ts,json,yml,yaml}\" \"docs/**/*.md\" \"*.mjs\" \"README.md\" \"CONTRIBUTING.md\" \"SECURITY.md\" \".github/**/*.{yml,yaml}\" \"docker-compose*.yml\""
   },
   "overrides": {
     "deepmerge-ts": "^8.0.2"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
     "playwright": "^1.63.0",
     "prettier": "^3.9.8"
   }
