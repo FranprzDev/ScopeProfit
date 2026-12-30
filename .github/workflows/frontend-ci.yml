@@ -27,16 +27,21 @@ on:
         '.github/workflows/frontend-ci.yml',
         '.dockerignore',
       ]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: frontend-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  landing:
+  quality:
+    name: Format, docs, lint and typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -44,10 +49,35 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run format:check
+      - run: pnpm run docs:check
       - run: pnpm --filter @scopeprofit/landing run lint
       - run: pnpm --filter @scopeprofit/landing run typecheck
+  landing:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: apps/landing/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: pnpm --filter @scopeprofit/landing run test:coverage
       - run: pnpm run coverage:summary
       - uses: actions/upload-artifact@v4
