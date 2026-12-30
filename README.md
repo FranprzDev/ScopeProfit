@@ -92,6 +92,7 @@ There is no client portal and no email delivery: you review the exported PDF/DOC
 ## Commands
 
 ```bash
+pnpm run check                                    # format, docs, lint and typecheck
 pnpm --filter @scopeprofit/api run lint
 pnpm --filter @scopeprofit/api run typecheck
 pnpm --filter @scopeprofit/api run test        # unit + integration + mcp + e2e (needs DATABASE_URL)

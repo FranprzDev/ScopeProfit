@@ -6,10 +6,13 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "lint": "eslint src --max-warnings=0",
     "typecheck": "tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "eslint": "^9.39.5",
     "tsrs": "0.25.0-ts7.1.0-beta",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.69.0"
   }
 }
